@@ -1,28 +1,63 @@
-# Todo
+# Todo (USDC)
 
-**USDC** project management — workspaces, tasks, table / kanban / calendar. Built with Next.js 14, Hono, Appwrite (or in-memory demo), Tailwind, and shadcn/ui.
+Monorepo for the **Todo** project management UI and **todo-app-core** NestJS API.
 
-![USDC logo](./public/brand/usdc-logo-light.png)
-
-Logo assets match the USDC brand from `dcim-ico-qn` (`public/brand/usdc-logo-light.png`, `public/usdc-icon.png`).
-
-## Local test (demo mode — default)
-
-```bash
-# from the project root
-npm install --legacy-peer-deps
-npm run dev
+```
+apps/web              Next.js 14 UI (demo mode + Nest proxy)
+apps/todo-app-core    NestJS + Prisma + Postgres API
+packages/shared       Shared enums / constants
 ```
 
-http://localhost:3000/sign-in
+![USDC logo](./apps/web/public/brand/usdc-logo-light.png)
 
-- Email: `demo@local.dev`
-- Password: `demo1234`
+## Demo mode (default — in-memory, no API DB)
 
-`.env.local` uses `DEMO_MODE=true` / `NEXT_PUBLIC_DEMO_MODE=true`. Google/GitHub are disabled; data is **in-memory** (not Appwrite) while demo mode is on.
+```bash
+# from repo root
+npm install --legacy-peer-deps
+npm run dev:web
+```
 
-**Why the first click on a page feels slow:** `npm run dev` compiles each route the first time you open it (often ~0.8–5s). The second visit is much faster. Demo API calls themselves are usually <20ms. For production-like speed: `npm run build && npm start`.
+http://localhost:3000/sign-in — `demo@local.dev` / `demo1234`
 
-## Real Appwrite + Google
+`apps/web/.env.local`:
 
-Set `DEMO_MODE=false` and `NEXT_PUBLIC_DEMO_MODE=false`, fill every key in `.env.example`, then follow the checklist in the project run notes (Appwrite platform hostname `localhost`, Google redirect = Appwrite callback URI).
+```env
+DEMO_MODE=true
+NEXT_PUBLIC_DEMO_MODE=true
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+## Real API (Nest + Postgres)
+
+1. Start Postgres (Docker):
+
+```bash
+docker compose up -d
+```
+
+2. Configure API (`apps/todo-app-core/.env` is prefilled for local Docker on host port **55432**).
+
+3. Migrate + seed + run API:
+
+```bash
+npm install --legacy-peer-deps
+npm run db:generate
+npm run db:migrate --workspace=apps/todo-app-core -- --name init
+npm run db:seed
+npm run dev:api
+```
+
+4. Point the web app at Nest (same origin via proxy):
+
+```env
+# apps/web/.env.local
+DEMO_MODE=false
+NEXT_PUBLIC_DEMO_MODE=false
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEST_API_URL=http://localhost:4000
+```
+
+5. Run web: `npm run dev:web`
+
+Login still uses `demo@local.dev` / `demo1234` after seed.

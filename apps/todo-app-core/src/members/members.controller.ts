@@ -63,6 +63,26 @@ export class MembersController {
       throw new UnauthorizedException("Unauthorized");
     }
 
+    const fallback = await this.prisma.member.findFirst({
+      where: {
+        workspaceId: target.workspaceId,
+        id: { not: memberId },
+        role: MemberRole.ADMIN,
+      },
+    }) ?? await this.prisma.member.findFirst({
+      where: {
+        workspaceId: target.workspaceId,
+        id: { not: memberId },
+      },
+    });
+
+    if (fallback) {
+      await this.prisma.task.updateMany({
+        where: { workspaceId: target.workspaceId, assigneeId: memberId },
+        data: { assigneeId: fallback.id },
+      });
+    }
+
     await this.prisma.member.delete({ where: { id: memberId } });
     return { data: { $id: memberId } };
   }

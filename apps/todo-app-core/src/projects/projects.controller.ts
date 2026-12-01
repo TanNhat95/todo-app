@@ -15,6 +15,7 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
+import { MemberRole } from "@prisma/client";
 import { AuthGuard } from "../auth/auth.guard";
 import { buildAnalytics } from "../common/analytics";
 import { getMember } from "../common/members.util";
@@ -86,7 +87,9 @@ export class ProjectsController {
   ) {
     const existing = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId } });
     const member = await getMember(this.prisma, existing.workspaceId, req.user.$id);
-    if (!member) throw new UnauthorizedException("Unauthorized");
+    if (!member || member.role !== MemberRole.ADMIN) {
+      throw new UnauthorizedException("Only workspace admins can update projects");
+    }
 
     const data: { name?: string; imageUrl?: string } = {};
     if (body.name) data.name = body.name.trim();
@@ -102,7 +105,9 @@ export class ProjectsController {
   async remove(@Req() req: Authed, @Param("projectId") projectId: string) {
     const existing = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId } });
     const member = await getMember(this.prisma, existing.workspaceId, req.user.$id);
-    if (!member) throw new UnauthorizedException("Unauthorized");
+    if (!member || member.role !== MemberRole.ADMIN) {
+      throw new UnauthorizedException("Only workspace admins can delete projects");
+    }
     await this.prisma.project.delete({ where: { id: projectId } });
     return { data: { $id: projectId } };
   }

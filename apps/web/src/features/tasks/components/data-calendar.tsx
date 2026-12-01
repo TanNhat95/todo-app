@@ -1,4 +1,6 @@
-import { useState } from "react";
+"use client";
+
+import { useMemo, useState } from "react";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
   format,
@@ -7,11 +9,20 @@ import {
   startOfWeek,
   addMonths,
   subMonths,
+  setMonth,
+  setYear,
 } from "date-fns";
 import { enUS } from "date-fns/locale";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { EventCard } from "./event-card";
 
@@ -21,7 +32,7 @@ import "react-big-calendar/lib/css/react-big-calendar.css";
 import "./data-calendar.css";
 
 const locales = {
-  "en-US": enUS
+  "en-US": enUS,
 };
 
 const localizer = dateFnsLocalizer({
@@ -29,49 +40,114 @@ const localizer = dateFnsLocalizer({
   parse,
   startOfWeek,
   getDay,
-  locales
+  locales,
 });
+
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, month) => ({
+  value: String(month),
+  label: format(new Date(2020, month, 1), "MMMM"),
+}));
 
 interface DataCalendarProps {
   data: Task[];
-};
+}
 
 interface CustomToolbarProps {
   date: Date;
   onNavigate: (action: "PREV" | "NEXT" | "TODAY") => void;
-};
+  onMonthChange: (month: number) => void;
+  onYearChange: (year: number) => void;
+  yearOptions: number[];
+}
 
-const CustomToolbar = ({ date, onNavigate }: CustomToolbarProps) => {
+const CustomToolbar = ({
+  date,
+  onNavigate,
+  onMonthChange,
+  onYearChange,
+  yearOptions,
+}: CustomToolbarProps) => {
   return (
-    <div className="flex mb-4 gap-x-2 items-center w-full lg:w-auto justify-center lg:justify-start">
+    <div className="mb-4 flex w-full flex-wrap items-center justify-center gap-2 lg:justify-start">
       <Button
         onClick={() => onNavigate("PREV")}
         variant="secondary"
         size="icon"
+        aria-label="Previous month"
       >
         <ChevronLeftIcon className="size-4" />
       </Button>
-      <div className="flex items-center border border-input rounded-md px-3 py-2 h-8 justify-center w-full lg:w-auto">
-        <CalendarIcon className="size-4 mr-2" />
-        <p className="text-sm">{format(date, "MMMM yyyy")}</p>
+
+      <div className="flex items-center gap-2">
+        <CalendarIcon className="size-4 text-muted-foreground" />
+        <Select
+          value={String(date.getMonth())}
+          onValueChange={(value) => onMonthChange(Number(value))}
+        >
+          <SelectTrigger className="h-8 w-[140px] shadow-none">
+            <SelectValue placeholder="Month" />
+          </SelectTrigger>
+          <SelectContent>
+            {MONTH_OPTIONS.map((month) => (
+              <SelectItem key={month.value} value={month.value}>
+                {month.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={String(date.getFullYear())}
+          onValueChange={(value) => onYearChange(Number(value))}
+        >
+          <SelectTrigger className="h-8 w-[100px] shadow-none">
+            <SelectValue placeholder="Year" />
+          </SelectTrigger>
+          <SelectContent>
+            {yearOptions.map((year) => (
+              <SelectItem key={year} value={String(year)}>
+                {year}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+
       <Button
         onClick={() => onNavigate("NEXT")}
         variant="secondary"
         size="icon"
+        aria-label="Next month"
       >
         <ChevronRightIcon className="size-4" />
       </Button>
-    </div>
-  )
-}
 
-export const DataCalendar = ({
-  data,
-}: DataCalendarProps) => {
-  const [value, setValue] = useState(
-    data.length > 0 ? new Date(data[0].dueDate) : new Date()
+      <Button
+        onClick={() => onNavigate("TODAY")}
+        variant="secondary"
+        size="sm"
+        className="h-8"
+      >
+        Today
+      </Button>
+    </div>
   );
+};
+
+export const DataCalendar = ({ data }: DataCalendarProps) => {
+  const [value, setValue] = useState(
+    data.length > 0 ? new Date(data[0].dueDate) : new Date(),
+  );
+
+  const yearOptions = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const yearsFromTasks = data
+      .map((task) => new Date(task.dueDate).getFullYear())
+      .filter((year) => Number.isFinite(year));
+    const minYear = Math.min(currentYear - 5, ...yearsFromTasks, value.getFullYear());
+    const maxYear = Math.max(currentYear + 2, ...yearsFromTasks, value.getFullYear());
+    return Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
+  }, [data, value]);
 
   const events = data.map((task) => ({
     start: new Date(task.dueDate),
@@ -87,7 +163,7 @@ export const DataCalendar = ({
     if (action === "PREV") {
       setValue(subMonths(value, 1));
     } else if (action === "NEXT") {
-      setValue(addMonths(value, 1))
+      setValue(addMonths(value, 1));
     } else if (action === "TODAY") {
       setValue(new Date());
     }
@@ -103,9 +179,9 @@ export const DataCalendar = ({
       toolbar
       showAllEvents
       className="h-full"
-      max={new Date(new Date().setFullYear(new Date().getFullYear() + 1))}
       formats={{
-        weekdayFormat: (date, culture, localizer) => localizer?.format(date, "EEE", culture) ?? ""
+        weekdayFormat: (date, culture, localizer) =>
+          localizer?.format(date, "EEE", culture) ?? "",
       }}
       components={{
         eventWrapper: ({ event }) => (
@@ -118,8 +194,14 @@ export const DataCalendar = ({
           />
         ),
         toolbar: () => (
-          <CustomToolbar date={value} onNavigate={handleNavigate} />
-        )
+          <CustomToolbar
+            date={value}
+            onNavigate={handleNavigate}
+            onMonthChange={(month) => setValue(setMonth(value, month))}
+            onYearChange={(year) => setValue(setYear(value, year))}
+            yearOptions={yearOptions}
+          />
+        ),
       }}
     />
   );

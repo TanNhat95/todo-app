@@ -8,15 +8,19 @@ async function bootstrap() {
   app.use(cookieParser());
   app.use(json({ limit: "10mb" }));
   app.use(urlencoded({ extended: true, limit: "10mb" }));
+  const webOrigins = (process.env.WEB_ORIGIN || "http://localhost:3000")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: process.env.WEB_ORIGIN || "http://localhost:3000",
+    origin: webOrigins.length <= 1 ? webOrigins[0] : webOrigins,
     credentials: true,
   });
 
   const port = Number(process.env.PORT || 4000);
-  await app.listen(port);
+  await app.listen(port, "0.0.0.0");
   // eslint-disable-next-line no-console
-  console.log(`todo-app-core listening on http://localhost:${port}`);
+  console.log(`todo-app-core listening on http://0.0.0.0:${port}`);
 }
 
 bootstrap();

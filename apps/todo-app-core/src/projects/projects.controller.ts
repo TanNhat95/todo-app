@@ -29,7 +29,10 @@ export class ProjectsController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async list(@Req() req: Authed, @Query("workspaceId") workspaceId: string) {
+  async list(@Req() req: Authed, @Query("workspaceId") workspaceId?: string) {
+    if (!workspaceId?.trim()) {
+      return { data: { documents: [], total: 0 } };
+    }
     const member = await getMember(this.prisma, workspaceId, req.user.$id);
     if (!member) throw new UnauthorizedException("Unauthorized");
     const rows = await this.prisma.project.findMany({

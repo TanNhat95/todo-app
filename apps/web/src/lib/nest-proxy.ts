@@ -23,7 +23,15 @@ export async function proxyToNest(req: NextRequest, path: string[]) {
 
   const upstream = await fetch(target, init);
   const responseHeaders = new Headers(upstream.headers);
-  // Preserve Set-Cookie from Nest for todo-session
+  // Node fetch can drop Set-Cookie when copying Headers; re-attach explicitly.
+  responseHeaders.delete("set-cookie");
+  const setCookies =
+    typeof upstream.headers.getSetCookie === "function"
+      ? upstream.headers.getSetCookie()
+      : [];
+  for (const cookie of setCookies) {
+    responseHeaders.append("set-cookie", cookie);
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     headers: responseHeaders,

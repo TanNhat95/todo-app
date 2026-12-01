@@ -5,10 +5,13 @@ import {
   Res,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { MemberRole } from "@prisma/client";
 import { Response } from "express";
 import { randomBytes } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { AUTH_COOKIE } from "./auth.guard";
+
+const DEFAULT_WORKSPACE_ID = "ws-usdc-dc";
 
 const cookieOptions = {
   path: "/",
@@ -119,6 +122,26 @@ export class GoogleOAuthController {
         user = await this.prisma.user.update({
           where: { id: user.id },
           data: { googleId: profile.id },
+        });
+      }
+
+      const defaultWorkspace = await this.prisma.workspace.findUnique({
+        where: { id: DEFAULT_WORKSPACE_ID },
+      });
+      if (defaultWorkspace) {
+        await this.prisma.member.upsert({
+          where: {
+            workspaceId_userId: {
+              workspaceId: DEFAULT_WORKSPACE_ID,
+              userId: user.id,
+            },
+          },
+          create: {
+            workspaceId: DEFAULT_WORKSPACE_ID,
+            userId: user.id,
+            role: MemberRole.MEMBER,
+          },
+          update: {},
         });
       }
 

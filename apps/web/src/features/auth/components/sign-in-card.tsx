@@ -56,7 +56,7 @@ export const SignInCard = () => {
             Demo mode (no Appwrite). Use{" "}
             <span className="font-medium text-foreground">demo@local.dev</span> /{" "}
             <span className="font-medium text-foreground">demo1234</span>.
-            Google/GitHub need real Appwrite OAuth.
+            In-memory demo — Google OAuth needs Nest + Google client credentials.
           </p>
         )}
       </CardHeader>

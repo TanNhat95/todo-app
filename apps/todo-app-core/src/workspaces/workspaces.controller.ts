@@ -125,8 +125,11 @@ export class WorkspacesController {
   @Delete(":workspaceId")
   async remove(@Req() req: Authed, @Param("workspaceId") workspaceId: string) {
     const member = await getMember(this.prisma, workspaceId, req.user.$id);
-    if (!member || member.role !== MemberRole.ADMIN) {
+    if (!member) {
       throw new UnauthorizedException("Unauthorized");
+    }
+    if (member.role !== MemberRole.ADMIN) {
+      throw new UnauthorizedException("Only workspace admins can delete this workspace");
     }
     await this.prisma.workspace.delete({ where: { id: workspaceId } });
     return { data: { $id: workspaceId } };

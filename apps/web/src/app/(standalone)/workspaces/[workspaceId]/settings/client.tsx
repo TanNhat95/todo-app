@@ -1,5 +1,6 @@
 "use client";
 
+import { useCurrentMember } from "@/features/members/hooks/use-current-member";
 import { useGetWorkspace } from "@/features/workspaces/api/use-get-workspace";
 import { useWorkspaceId } from "@/features/workspaces/hooks/use-workspace-id";
 import { EditWorkspaceForm } from "@/features/workspaces/components/edit-workspace-form";
@@ -10,13 +11,18 @@ import { PageError } from "@/components/page-error";
 export const WorkspaceIdSettingsClient = () => {
   const workspaceId = useWorkspaceId();
   const { data: initialValues, isLoading } = useGetWorkspace({ workspaceId });
+  const { isAdmin, isLoading: isLoadingMember } = useCurrentMember(workspaceId);
 
-  if (isLoading) {
+  if (isLoading || isLoadingMember) {
     return <PageLoader />
   }
 
   if (!initialValues) {
     return <PageError message="Project not found" />
+  }
+
+  if (!isAdmin) {
+    return <PageError message="Only workspace admins can manage settings" />
   }
 
   return (

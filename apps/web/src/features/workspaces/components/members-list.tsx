@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { ArrowLeftIcon, MoreVerticalIcon } from "lucide-react";
 
+import { useCurrent } from "@/features/auth/api/use-current";
 import { MemberRole } from "@/features/members/types";
 import { useGetMembers } from "@/features/members/api/use-get-members";
 import { MemberAvatar } from "@/features/members/components/member-avatar";
 import { useDeleteMember } from "@/features/members/api/use-delete-member";
 import { useUpdateMember } from "@/features/members/api/use-update-member";
+import { useCurrentMember } from "@/features/members/hooks/use-current-member";
 import { useWorkspaceId } from "@/features/workspaces/hooks/use-workspace-id";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,8 @@ import {
 
 export const MembersList = () => {
   const workspaceId = useWorkspaceId();
+  const { data: user } = useCurrent();
+  const { isAdmin } = useCurrentMember(workspaceId);
   const [ConfirmDialog, confirm] = useConfirm(
     "Remove member",
     "This member will be removed from the workspace",
@@ -88,7 +92,11 @@ export const MembersList = () => {
               <div className="flex flex-col">
                 <p className="text-sm font-medium">{member.name}</p>
                 <p className="text-xs text-muted-foreground">{member.email}</p>
+                <p className="text-xs text-muted-foreground">
+                  {member.role === MemberRole.ADMIN ? "Admin" : "Member"}
+                </p>
               </div>
+              {(isAdmin || member.userId === user?.$id) ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -100,29 +108,34 @@ export const MembersList = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="bottom" align="end">
-                  <DropdownMenuItem
-                    className="font-medium cursor-pointer data-[disabled]:cursor-not-allowed"
-                    onClick={() => handleUpdateMember(member.$id, MemberRole.ADMIN)}
-                    disabled={isUpdatingMember}
-                  >
-                    Set as Administrator
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="font-medium cursor-pointer data-[disabled]:cursor-not-allowed"
-                    onClick={() => handleUpdateMember(member.$id, MemberRole.MEMBER)}
-                    disabled={isUpdatingMember}
-                  >
-                    Set as Member
-                  </DropdownMenuItem>
+                  {isAdmin ? (
+                    <>
+                      <DropdownMenuItem
+                        className="font-medium cursor-pointer data-[disabled]:cursor-not-allowed"
+                        onClick={() => handleUpdateMember(member.$id, MemberRole.ADMIN)}
+                        disabled={isUpdatingMember}
+                      >
+                        Set as Administrator
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="font-medium cursor-pointer data-[disabled]:cursor-not-allowed"
+                        onClick={() => handleUpdateMember(member.$id, MemberRole.MEMBER)}
+                        disabled={isUpdatingMember}
+                      >
+                        Set as Member
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
                   <DropdownMenuItem
                     className="font-medium text-amber-700 cursor-pointer data-[disabled]:cursor-not-allowed"
                     onClick={() => handleDeleteMember(member.$id)}
                     disabled={isDeletingMember}
                   >
-                    Remove {member.name}
+                    {member.userId === user?.$id ? "Leave workspace" : `Remove ${member.name}`}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              ) : null}
             </div>
             {index < data.documents.length - 1 && (
               <Separator className="my-2.5" />

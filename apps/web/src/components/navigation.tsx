@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { SettingsIcon, UsersIcon } from "lucide-react";
 import { GoCheckCircle, GoCheckCircleFill, GoHome, GoHomeFill } from "react-icons/go";
 
+import { useCurrentMember } from "@/features/members/hooks/use-current-member";
 import { useWorkspaceId } from "@/features/workspaces/hooks/use-workspace-id";
 
 import { cn } from "@/lib/utils";
@@ -15,34 +16,41 @@ const routes = [
     href: "",
     icon: GoHome,
     activeIcon: GoHomeFill,
+    adminOnly: false,
   },
   {
     label: "My Tasks",
     href: "/tasks",
     icon: GoCheckCircle,
     activeIcon: GoCheckCircleFill,
+    adminOnly: false,
   },
   {
     label: "Settings",
     href: "/settings",
     icon: SettingsIcon,
     activeIcon: SettingsIcon,
+    adminOnly: true,
   },
   {
     label: "Members",
     href: "/members",
     icon: UsersIcon,
     activeIcon: UsersIcon,
+    adminOnly: false,
   },
 ];
 
 export const Navigation = () => {
   const workspaceId = useWorkspaceId();
   const pathname = usePathname();
+  const { isAdmin, isLoading } = useCurrentMember(workspaceId);
 
   return (
     <ul className="flex flex-col">
-      {routes.map((item) => {
+      {routes
+        .filter((item) => !item.adminOnly || (!isLoading && isAdmin))
+        .map((item) => {
         const fullHref = `/workspaces/${workspaceId}${item.href}`
         const isActive = pathname === fullHref;
         const Icon = isActive ? item.activeIcon : item.icon;

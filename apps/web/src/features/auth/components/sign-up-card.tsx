@@ -5,9 +5,11 @@ import Link from "next/link";
 import { FcGoogle } from "react-icons/fc";
 import { FaGithub } from "react-icons/fa";
 import { useForm } from "react-hook-form";
+import { useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { signUpWithGithub, signUpWithGoogle } from "@/lib/oauth";
+import { safeNextPath } from "@/lib/safe-next-path";
 import { DottedSeparator } from "@/components/dotted-separator";
 import { Button } from "@/components/ui/button";
 import { 
@@ -33,6 +35,12 @@ const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export const SignUpCard = () => {
   const { mutate, isPending } = useRegister();
+  const searchParams = useSearchParams();
+  const next = safeNextPath(searchParams.get("next"));
+  const signInHref = next
+    ? `/sign-in?next=${encodeURIComponent(next)}`
+    : "/sign-in";
+
 
   const form = useForm<z.infer<typeof registerSchema>>({
     resolver: zodResolver(registerSchema),
@@ -140,7 +148,7 @@ export const SignUpCard = () => {
           </div>
           <CardContent className="p-7 flex flex-col gap-y-4">
             <Button
-              onClick={() => signUpWithGoogle()}
+              onClick={() => signUpWithGoogle(next ?? undefined)}
               disabled={isPending}
               variant="secondary"
               size="lg"
@@ -179,7 +187,7 @@ export const SignUpCard = () => {
       <CardContent className="p-7 flex items-center justify-center">
         <p>
           Already have an account?
-          <Link href="/sign-in">
+          <Link href={signInHref}>
             <span className="text-blue-700">&nbsp;Sign In</span>
           </Link>
         </p>

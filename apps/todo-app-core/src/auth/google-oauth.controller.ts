@@ -5,13 +5,10 @@ import {
   Res,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { MemberRole } from "@prisma/client";
 import { Response } from "express";
 import { randomBytes } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { AUTH_COOKIE } from "./auth.guard";
-
-const DEFAULT_WORKSPACE_ID = "ws-usdc-dc";
 
 const cookieOptions = {
   path: "/",
@@ -29,12 +26,42 @@ function googleConfigured() {
   );
 }
 
+function safeNextPath(value?: string | null): string | null {
+  if (!value) return null;
+  let decoded = value;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+  if (!decoded.startsWith("/") || decoded.startsWith("//") || decoded.includes("://")) {
+    return null;
+  }
+  return decoded;
+}
+
+function encodeOAuthState(next: string | null) {
+  const payload = JSON.stringify({ next, n: randomBytes(8).toString("hex") });
+  return Buffer.from(payload, "utf8").toString("base64url");
+}
+
+function decodeOAuthState(state?: string): string | null {
+  if (!state) return null;
+  try {
+    const json = Buffer.from(state, "base64url").toString("utf8");
+    const parsed = JSON.parse(json) as { next?: string };
+    return safeNextPath(parsed.next ?? null);
+  } catch {
+    return null;
+  }
+}
+
 @Controller("api/auth/google")
 export class GoogleOAuthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  start(@Res() res: Response) {
+  start(@Query("next") next: string | undefined, @Res() res: Response) {
     if (!googleConfigured()) {
       throw new ServiceUnavailableException(
         "Google OAuth is not configured. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_CALLBACK_URL.",
@@ -48,6 +75,7 @@ export class GoogleOAuthController {
       scope: "openid email profile",
       access_type: "online",
       prompt: "select_account",
+      state: encodeOAuthState(safeNextPath(next)),
     });
 
     return res.redirect(
@@ -56,12 +84,20 @@ export class GoogleOAuthController {
   }
 
   @Get("callback")
-  async callback(@Query("code") code: string | undefined, @Res() res: Response) {
+  async callback(
+    @Query("code") code: string | undefined,
+    @Query("state") state: string | undefined,
+    @Res() res: Response,
+  ) {
     const fail =
       process.env.OAUTH_FAILURE_REDIRECT ||
       "http://localhost:3000/sign-in?oauth=failed";
-    const ok =
+    const okBase =
       process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000";
+    const nextPath = decodeOAuthState(state);
+    const ok = nextPath
+      ? new URL(nextPath, okBase).toString()
+      : okBase;
 
     if (!googleConfigured() || !code) {
       return res.redirect(fail);
@@ -125,25 +161,7 @@ export class GoogleOAuthController {
         });
       }
 
-      const defaultWorkspace = await this.prisma.workspace.findUnique({
-        where: { id: DEFAULT_WORKSPACE_ID },
-      });
-      if (defaultWorkspace) {
-        await this.prisma.member.upsert({
-          where: {
-            workspaceId_userId: {
-              workspaceId: DEFAULT_WORKSPACE_ID,
-              userId: user.id,
-            },
-          },
-          create: {
-            workspaceId: DEFAULT_WORKSPACE_ID,
-            userId: user.id,
-            role: MemberRole.MEMBER,
-          },
-          update: {},
-        });
-      }
+      // Do not auto-join any workspace — membership comes from invite / create.
 
       const token = randomBytes(32).toString("hex");
       await this.prisma.session.create({

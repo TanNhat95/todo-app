@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -169,9 +170,19 @@ export class WorkspacesController {
         },
       });
     } else if (existing.deletedAt) {
+      if (existing.blockedFromRejoin) {
+        throw new ForbiddenException(
+          "You were removed from this workspace. Ask an admin to restore your access.",
+        );
+      }
+      // Self-leave: may rejoin with a valid (usually rotated) invite link.
       await this.prisma.member.update({
         where: { id: existing.id },
-        data: { deletedAt: null, role: MemberRole.MEMBER },
+        data: {
+          deletedAt: null,
+          blockedFromRejoin: false,
+          role: MemberRole.MEMBER,
+        },
       });
     }
 

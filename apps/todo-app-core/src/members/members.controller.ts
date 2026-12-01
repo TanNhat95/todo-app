@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   Req,
   UnauthorizedException,
@@ -12,7 +13,7 @@ import {
 } from "@nestjs/common";
 import { MemberRole, TaskStatus } from "@prisma/client";
 import { AuthGuard } from "../auth/auth.guard";
-import { getMember } from "../common/members.util";
+import { getMember, inviteCode } from "../common/members.util";
 import { doc } from "../common/serialize";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -24,12 +25,26 @@ export class MembersController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async list(@Req() req: Authed, @Query("workspaceId") workspaceId: string) {
+  async list(
+    @Req() req: Authed,
+    @Query("workspaceId") workspaceId: string,
+    @Query("includeRemoved") includeRemoved?: string,
+  ) {
     const member = await getMember(this.prisma, workspaceId, req.user.$id);
     if (!member) throw new UnauthorizedException("Unauthorized");
 
+    const wantRemoved = includeRemoved === "true" || includeRemoved === "1";
+    if (wantRemoved && member.role !== MemberRole.ADMIN) {
+      throw new UnauthorizedException("Unauthorized");
+    }
+
     const rows = await this.prisma.member.findMany({
-      where: { workspaceId, deletedAt: null },
+      where: {
+        workspaceId,
+        ...(wantRemoved
+          ? { deletedAt: { not: null }, blockedFromRejoin: true }
+          : { deletedAt: null }),
+      },
       include: { user: true },
       orderBy: { createdAt: "asc" },
     });
@@ -43,6 +58,8 @@ export class MembersController {
       role: row.role,
       name: row.user.name || row.user.email,
       email: row.user.email,
+      deletedAt: row.deletedAt?.toISOString() ?? null,
+      blockedFromRejoin: row.blockedFromRejoin,
     }));
 
     return { data: { documents, total: documents.length } };
@@ -69,6 +86,9 @@ export class MembersController {
       throw new UnauthorizedException("Unauthorized");
     }
 
+    const isAdminKick =
+      actor.role === MemberRole.ADMIN && actor.userId !== target.userId;
+
     // Open work: unassign. DONE history: keep original assignee (soft-deleted member).
     await this.prisma.task.updateMany({
       where: {
@@ -81,9 +101,41 @@ export class MembersController {
 
     await this.prisma.member.update({
       where: { id: memberId },
-      data: { deletedAt: new Date() },
+      data: {
+        deletedAt: new Date(),
+        blockedFromRejoin: isAdminKick,
+      },
     });
-    return { data: { $id: memberId } };
+
+    // Invalidate shared invite link after any removal.
+    await this.prisma.workspace.update({
+      where: { id: target.workspaceId },
+      data: { inviteCode: inviteCode() },
+    });
+
+    return { data: { $id: memberId, inviteReset: true, blockedFromRejoin: isAdminKick } };
+  }
+
+  @Post(":memberId/restore")
+  async restore(@Req() req: Authed, @Param("memberId") memberId: string) {
+    const target = await this.prisma.member.findUniqueOrThrow({ where: { id: memberId } });
+    const actor = await getMember(this.prisma, target.workspaceId, req.user.$id);
+    if (!actor || actor.role !== MemberRole.ADMIN) {
+      throw new UnauthorizedException("Unauthorized");
+    }
+    if (!target.deletedAt) {
+      return { data: doc(target) };
+    }
+
+    const updated = await this.prisma.member.update({
+      where: { id: memberId },
+      data: {
+        deletedAt: null,
+        blockedFromRejoin: false,
+        role: MemberRole.MEMBER,
+      },
+    });
+    return { data: doc(updated) };
   }
 
   @Patch(":memberId")

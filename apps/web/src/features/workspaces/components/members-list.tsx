@@ -9,6 +9,8 @@ import { MemberRole } from "@/features/members/types";
 import { useGetMembers } from "@/features/members/api/use-get-members";
 import { MemberAvatar } from "@/features/members/components/member-avatar";
 import { useDeleteMember } from "@/features/members/api/use-delete-member";
+import { useGetRemovedMembers } from "@/features/members/api/use-get-removed-members";
+import { useRestoreMember } from "@/features/members/api/use-restore-member";
 import { useUpdateMember } from "@/features/members/api/use-update-member";
 import { useCurrentMember } from "@/features/members/hooks/use-current-member";
 import { useWorkspaceId } from "@/features/workspaces/hooks/use-workspace-id";
@@ -31,11 +33,15 @@ export const MembersList = () => {
   const { isAdmin } = useCurrentMember(workspaceId);
   const [ConfirmDialog, confirm] = useConfirm(
     "Remove member",
-    "This member will be removed from the workspace",
+    "This removes the member, resets the invite link, and blocks them from rejoining until you restore access.",
     "destructive"
   );
-  
+
   const { data } = useGetMembers({ workspaceId });
+  const { data: removed } = useGetRemovedMembers({
+    workspaceId,
+    enabled: isAdmin,
+  });
   const {
     mutate: deleteMember,
     isPending: isDeletingMember
@@ -44,6 +50,10 @@ export const MembersList = () => {
     mutate: updateMember,
     isPending: isUpdatingMember
   } = useUpdateMember();
+  const {
+    mutate: restoreMember,
+    isPending: isRestoringMember,
+  } = useRestoreMember();
 
   const handleUpdateMember = (memberId: string, role: MemberRole) => {
     updateMember({
@@ -61,7 +71,7 @@ export const MembersList = () => {
         window.location.reload();
       },
     });
-  }
+  };
 
   return (
     <Card className="w-full h-full border-none shadow-none">
@@ -142,6 +152,41 @@ export const MembersList = () => {
             )}
           </Fragment>
         ))}
+
+        {isAdmin && (removed?.documents.length ?? 0) > 0 ? (
+          <div className="mt-8">
+            <p className="mb-3 text-sm font-medium text-muted-foreground">
+              Removed (blocked from invite rejoin)
+            </p>
+            {removed?.documents.map((member, index) => (
+              <Fragment key={member.$id}>
+                <div className="flex items-center gap-2">
+                  <MemberAvatar
+                    className="size-10"
+                    fallbackClassName="text-lg"
+                    name={member.name}
+                  />
+                  <div className="flex flex-col">
+                    <p className="text-sm font-medium">{member.name}</p>
+                    <p className="text-xs text-muted-foreground">{member.email}</p>
+                  </div>
+                  <Button
+                    className="ml-auto"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isRestoringMember}
+                    onClick={() => restoreMember({ memberId: member.$id })}
+                  >
+                    Restore
+                  </Button>
+                </div>
+                {index < (removed?.documents.length ?? 0) - 1 && (
+                  <Separator className="my-2.5" />
+                )}
+              </Fragment>
+            ))}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

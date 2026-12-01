@@ -5,6 +5,21 @@ export async function getMember(
   workspaceId: string,
   userId: string,
 ) {
+  return prisma.member.findFirst({
+    where: {
+      workspaceId,
+      userId,
+      deletedAt: null,
+    },
+  });
+}
+
+/** Includes soft-deleted rows (invite rejoin / historical assignee). */
+export async function getMemberIncludingDeleted(
+  prisma: PrismaService,
+  workspaceId: string,
+  userId: string,
+) {
   return prisma.member.findUnique({
     where: {
       workspaceId_userId: { workspaceId, userId },

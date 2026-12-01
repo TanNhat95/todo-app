@@ -52,16 +52,20 @@ export class TasksController {
       },
     });
 
-    const memberIds = [...new Set(rows.map((t) => t.assigneeId))];
-    const assignees = await this.prisma.member.findMany({
-      where: { id: { in: memberIds } },
-      include: { user: true },
-    });
+    const memberIds = [
+      ...new Set(rows.map((t) => t.assigneeId).filter((id): id is string => Boolean(id))),
+    ];
+    const assignees = memberIds.length
+      ? await this.prisma.member.findMany({
+          where: { id: { in: memberIds } },
+          include: { user: true },
+        })
+      : [];
     const assigneeMap = new Map(assignees.map((m) => [m.id, m]));
 
     const documents = rows.map((task) => {
       const { project, ...taskRow } = task;
-      const assignee = assigneeMap.get(task.assigneeId);
+      const assignee = task.assigneeId ? assigneeMap.get(task.assigneeId) : undefined;
       return {
         ...doc(taskRow, {
           dueDate: task.dueDate?.toISOString() ?? null,
@@ -78,7 +82,7 @@ export class TasksController {
                 email: assignee.user.email,
               }
             : {
-                $id: task.assigneeId || "unassigned",
+                $id: "unassigned",
                 $createdAt: task.createdAt.toISOString(),
                 $updatedAt: task.updatedAt.toISOString(),
                 userId: "",
@@ -175,10 +179,12 @@ export class TasksController {
     const currentMember = await getMember(this.prisma, task.workspaceId, req.user.$id);
     if (!currentMember) throw new UnauthorizedException("Unauthorized");
 
-    const assignee = await this.prisma.member.findUnique({
-      where: { id: task.assigneeId },
-      include: { user: true },
-    });
+    const assignee = task.assigneeId
+      ? await this.prisma.member.findUnique({
+          where: { id: task.assigneeId },
+          include: { user: true },
+        })
+      : null;
 
     const { project, ...taskRow } = task;
 
@@ -197,7 +203,16 @@ export class TasksController {
               name: assignee.user.name || assignee.user.email,
               email: assignee.user.email,
             }
-          : null,
+          : {
+              $id: "unassigned",
+              $createdAt: task.createdAt.toISOString(),
+              $updatedAt: task.updatedAt.toISOString(),
+              userId: "",
+              workspaceId: task.workspaceId,
+              role: "MEMBER",
+              name: "Unassigned",
+              email: "",
+            },
       },
     };
   }
@@ -213,7 +228,7 @@ export class TasksController {
       description?: string;
       projectId?: string;
       dueDate?: string | null;
-      assigneeId?: string;
+      assigneeId?: string | null;
     },
   ) {
     const existing = await this.prisma.task.findUniqueOrThrow({ where: { id: taskId } });
@@ -227,7 +242,9 @@ export class TasksController {
         ...(body.status !== undefined ? { status: body.status } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
         ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
-        ...(body.assigneeId !== undefined ? { assigneeId: body.assigneeId } : {}),
+        ...(body.assigneeId !== undefined
+          ? { assigneeId: body.assigneeId || null }
+          : {}),
         ...(body.dueDate !== undefined
           ? { dueDate: body.dueDate ? new Date(body.dueDate) : null }
           : {}),

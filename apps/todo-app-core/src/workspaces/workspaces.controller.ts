@@ -17,7 +17,7 @@ import { MemberRole } from "@prisma/client";
 import { memoryStorage } from "multer";
 import { AuthGuard } from "../auth/auth.guard";
 import { buildAnalytics } from "../common/analytics";
-import { getMember, inviteCode } from "../common/members.util";
+import { getMember, getMemberIncludingDeleted, inviteCode } from "../common/members.util";
 import { doc, list } from "../common/serialize";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -31,7 +31,7 @@ export class WorkspacesController {
   @Get()
   async list(@Req() req: Authed) {
     const memberships = await this.prisma.member.findMany({
-      where: { userId: req.user.$id },
+      where: { userId: req.user.$id, deletedAt: null },
     });
     if (memberships.length === 0) {
       return { data: { documents: [], total: 0 } };
@@ -159,7 +159,7 @@ export class WorkspacesController {
       throw new UnauthorizedException("Invalid invite code");
     }
 
-    const existing = await getMember(this.prisma, workspaceId, req.user.$id);
+    const existing = await getMemberIncludingDeleted(this.prisma, workspaceId, req.user.$id);
     if (!existing) {
       await this.prisma.member.create({
         data: {
@@ -167,6 +167,11 @@ export class WorkspacesController {
           userId: req.user.$id,
           role: MemberRole.MEMBER,
         },
+      });
+    } else if (existing.deletedAt) {
+      await this.prisma.member.update({
+        where: { id: existing.id },
+        data: { deletedAt: null, role: MemberRole.MEMBER },
       });
     }
 

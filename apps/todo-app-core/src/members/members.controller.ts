@@ -10,7 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
-import { MemberRole } from "@prisma/client";
+import { MemberRole, TaskStatus } from "@prisma/client";
 import { AuthGuard } from "../auth/auth.guard";
 import { getMember } from "../common/members.util";
 import { doc } from "../common/serialize";
@@ -29,7 +29,7 @@ export class MembersController {
     if (!member) throw new UnauthorizedException("Unauthorized");
 
     const rows = await this.prisma.member.findMany({
-      where: { workspaceId },
+      where: { workspaceId, deletedAt: null },
       include: { user: true },
       orderBy: { createdAt: "asc" },
     });
@@ -54,7 +54,13 @@ export class MembersController {
     const actor = await getMember(this.prisma, target.workspaceId, req.user.$id);
     if (!actor) throw new UnauthorizedException("Unauthorized");
 
-    const count = await this.prisma.member.count({ where: { workspaceId: target.workspaceId } });
+    if (target.deletedAt) {
+      return { data: { $id: memberId } };
+    }
+
+    const count = await this.prisma.member.count({
+      where: { workspaceId: target.workspaceId, deletedAt: null },
+    });
     if (count <= 1) {
       throw new UnauthorizedException("Cannot remove the last member");
     }
@@ -63,27 +69,20 @@ export class MembersController {
       throw new UnauthorizedException("Unauthorized");
     }
 
-    const fallback = await this.prisma.member.findFirst({
+    // Open work: unassign. DONE history: keep original assignee (soft-deleted member).
+    await this.prisma.task.updateMany({
       where: {
         workspaceId: target.workspaceId,
-        id: { not: memberId },
-        role: MemberRole.ADMIN,
+        assigneeId: memberId,
+        status: { not: TaskStatus.DONE },
       },
-    }) ?? await this.prisma.member.findFirst({
-      where: {
-        workspaceId: target.workspaceId,
-        id: { not: memberId },
-      },
+      data: { assigneeId: null },
     });
 
-    if (fallback) {
-      await this.prisma.task.updateMany({
-        where: { workspaceId: target.workspaceId, assigneeId: memberId },
-        data: { assigneeId: fallback.id },
-      });
-    }
-
-    await this.prisma.member.delete({ where: { id: memberId } });
+    await this.prisma.member.update({
+      where: { id: memberId },
+      data: { deletedAt: new Date() },
+    });
     return { data: { $id: memberId } };
   }
 
@@ -94,6 +93,7 @@ export class MembersController {
     @Body() body: { role?: MemberRole },
   ) {
     const target = await this.prisma.member.findUniqueOrThrow({ where: { id: memberId } });
+    if (target.deletedAt) throw new UnauthorizedException("Unauthorized");
     const actor = await getMember(this.prisma, target.workspaceId, req.user.$id);
     if (!actor || actor.role !== MemberRole.ADMIN) {
       throw new UnauthorizedException("Unauthorized");

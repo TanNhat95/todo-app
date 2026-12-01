@@ -63,6 +63,7 @@ model Member {
   workspaceId String
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   role        MemberRole @default(MEMBER)
+  deletedAt   DateTime?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
@@ -88,7 +89,7 @@ model Task {
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId   String
   project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assigneeId  String
+  assigneeId  String?
   description String     @default("")
   dueDate     DateTime?
   position    Int        @default(1000)

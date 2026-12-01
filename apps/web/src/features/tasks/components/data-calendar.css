@@ -40,7 +40,11 @@
 }
 
 .rbc-today {
-  background: inherit;
+  background-color: hsl(var(--primary) / 0.08);
+}
+
+.rbc-today .rbc-button-link {
+  @apply inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 font-semibold text-white;
 }
 
 .rbc-off-range-bg {

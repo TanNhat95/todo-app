@@ -127,8 +127,9 @@ const CustomToolbar = ({
         variant="secondary"
         size="sm"
         className="h-8"
+        title={`Jump to ${format(new Date(), "MMM d, yyyy")}`}
       >
-        Today
+        Today · {format(new Date(), "MMM d")}
       </Button>
     </div>
   );

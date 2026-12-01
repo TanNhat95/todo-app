@@ -1,4 +1,4 @@
-// Opt-in only. Default / normal run keeps these unset or false → real Appwrite.
+// Opt-in only. Unset/false → Nest + Postgres (todo-app-core) via /api proxy.
 export const DEMO_MODE =
   process.env.DEMO_MODE === "true" ||
   process.env.NEXT_PUBLIC_DEMO_MODE === "true";

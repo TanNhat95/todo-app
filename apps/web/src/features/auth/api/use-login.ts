@@ -1,9 +1,10 @@
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { InferRequestType, InferResponseType } from "hono";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { client } from "@/lib/rpc";
+import { safeNextPath } from "@/lib/safe-next-path";
 
 type ResponseType = InferResponseType<typeof client.api.auth.login["$post"]>;
 type RequestType = InferRequestType<typeof client.api.auth.login["$post"]>;
@@ -11,12 +12,10 @@ type RequestType = InferRequestType<typeof client.api.auth.login["$post"]>;
 export const useLogin = () => {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = safeNextPath(searchParams.get("next"));
 
-  const mutation = useMutation<
-    ResponseType,
-    Error,
-    RequestType
-  >({
+  const mutation = useMutation<ResponseType, Error, RequestType>({
     mutationFn: async ({ json }) => {
       const response = await client.api.auth.login["$post"]({ json });
 
@@ -28,8 +27,13 @@ export const useLogin = () => {
     },
     onSuccess: () => {
       toast.success("Logged in");
-      router.refresh();
       queryClient.invalidateQueries({ queryKey: ["current"] });
+      if (next) {
+        router.replace(next);
+        router.refresh();
+        return;
+      }
+      router.refresh();
     },
     onError: () => {
       toast.error("Failed to log in");

@@ -7,7 +7,7 @@ import members from "@/features/members/server/route";
 import workspaces from "@/features/workspaces/server/route";
 import projects from "@/features/projects/server/route";
 import tasks from "@/features/tasks/server/route";
-import { proxyToNest, useNestBackend } from "@/lib/nest-proxy";
+import { proxyToNest, shouldUseNestBackend } from "@/lib/nest-proxy";
 
 const app = new Hono().basePath("/api");
 
@@ -22,7 +22,7 @@ const routes = app
 const honoHandler = handle(app);
 
 async function maybeProxy(req: NextRequest, ctx: { params: { route?: string[] } }) {
-  if (useNestBackend()) {
+  if (shouldUseNestBackend()) {
     return proxyToNest(req, ctx.params.route ?? []);
   }
   return honoHandler(req);

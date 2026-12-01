@@ -10,17 +10,23 @@ packages/shared       Shared enums / constants
 
 ![USDC logo](./apps/web/public/brand/usdc-logo-light.png)
 
-## Default: Nest + Postgres
+## Default: Nest + Neon Postgres
+
+Project is linked via `.neon` / `neon.ts` to Neon project **todo-app-core** (`fragrant-cloud-34060439`, branch `production`).
 
 ```bash
-docker compose up -d          # local Postgres fallback on host port 55432
 npm install --legacy-peer-deps
+neon login                    # once
+neon env pull                 # writes root .env.local (gitignored)
+node scripts/wire-neon-env.mjs
 npm run db:generate
-npm run db:migrate --workspace=apps/todo-app-core -- --name init
+npm run db:migrate --workspace=apps/todo-app-core
 npm run db:seed
 npm run dev:api
 npm run dev:web
 ```
+
+Local Docker Postgres remains a fallback (`docker compose up -d`, host port **55432**) if Neon is unavailable.
 
 `apps/web/.env.local`:
 

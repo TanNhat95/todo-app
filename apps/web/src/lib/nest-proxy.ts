@@ -30,7 +30,7 @@ export async function proxyToNest(req: NextRequest, path: string[]) {
   });
 }
 
-export function useNestBackend() {
+export function shouldUseNestBackend() {
   return (
     process.env.DEMO_MODE !== "true" &&
     process.env.NEXT_PUBLIC_DEMO_MODE !== "true"

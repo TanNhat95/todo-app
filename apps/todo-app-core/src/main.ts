@@ -1,7 +1,12 @@
+import { config as loadEnv } from "dotenv";
+import { resolve } from "path";
 import { NestFactory } from "@nestjs/core";
 import { json, urlencoded } from "express";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
+
+// Load Neon-wired env from apps/todo-app-core/.env (works for dist/ and src/).
+loadEnv({ path: resolve(__dirname, "../.env") });
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: false });

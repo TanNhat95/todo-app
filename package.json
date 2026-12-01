@@ -15,7 +15,8 @@
     "build:api": "npm run build --workspace=apps/todo-app-core",
     "db:generate": "npm run prisma:generate --workspace=apps/todo-app-core",
     "db:migrate": "npm run prisma:migrate --workspace=apps/todo-app-core",
-    "db:seed": "npm run prisma:seed --workspace=apps/todo-app-core"
+    "db:seed": "npm run prisma:seed --workspace=apps/todo-app-core",
+    "neon:wire": "node scripts/wire-neon-env.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.13",

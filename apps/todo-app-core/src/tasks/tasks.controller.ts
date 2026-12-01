@@ -77,7 +77,16 @@ export class TasksController {
                 name: assignee.user.name || assignee.user.email,
                 email: assignee.user.email,
               }
-            : null,
+            : {
+                $id: task.assigneeId || "unassigned",
+                $createdAt: task.createdAt.toISOString(),
+                $updatedAt: task.updatedAt.toISOString(),
+                userId: "",
+                workspaceId: task.workspaceId,
+                role: "MEMBER",
+                name: "Unassigned",
+                email: "",
+              },
         }),
       };
     });

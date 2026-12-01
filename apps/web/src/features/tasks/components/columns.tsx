@@ -50,15 +50,16 @@ export const columns: ColumnDef<Task>[] = [
     },
     cell: ({ row }) => {
       const project = row.original.project;
+      const projectName = project?.name ?? "Unknown project";
 
       return (
         <div className="flex items-center gap-x-2 text-sm font-medium">
           <ProjectAvatar
             className="size-6"
-            name={project.name}
-            image={project.imageUrl}
+            name={projectName}
+            image={project?.imageUrl}
           />
-          <p className="line-clamp-1">{project.name}</p>
+          <p className="line-clamp-1">{projectName}</p>
         </div>
       )
     }
@@ -78,15 +79,16 @@ export const columns: ColumnDef<Task>[] = [
     },
     cell: ({ row }) => {
       const assignee = row.original.assignee;
+      const assigneeName = assignee?.name ?? "Unassigned";
 
       return (
         <div className="flex items-center gap-x-2 text-sm font-medium">
           <MemberAvatar
             className="size-6"
             fallbackClassName="text-xs"
-            name={assignee.name}
+            name={assigneeName}
           />
-          <p className="line-clamp-1">{assignee.name}</p>
+          <p className="line-clamp-1">{assigneeName}</p>
         </div>
       )
     }

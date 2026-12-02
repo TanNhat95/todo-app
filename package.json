@@ -16,7 +16,10 @@
     "db:generate": "npm run prisma:generate --workspace=apps/todo-app-core",
     "db:migrate": "npm run prisma:migrate --workspace=apps/todo-app-core",
     "db:seed": "npm run prisma:seed --workspace=apps/todo-app-core",
-    "neon:wire": "node scripts/wire-neon-env.mjs"
+    "neon:wire": "node scripts/wire-neon-env.mjs",
+    "keycloak:up": "docker compose -f infra/keycloak/docker-compose.yml up -d",
+    "keycloak:down": "docker compose -f infra/keycloak/docker-compose.yml down",
+    "keycloak:logs": "docker compose -f infra/keycloak/docker-compose.yml logs -f"
   },
   "dependencies": {
     "@neon/config": "^1.14.13",

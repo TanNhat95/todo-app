@@ -49,4 +49,12 @@ Use those files as the source of truth. README stays free of connection strings 
 
 Set `DEMO_MODE=true` and `NEXT_PUBLIC_DEMO_MODE=true` in `apps/web/.env.local` for an in-memory UI-only run (no Nest/Postgres).
 
+## Local SSO (Keycloak)
+
+```bash
+npm run keycloak:up
+```
+
+See `infra/keycloak/README.md`. Todo sign-in → **Login with SSO** uses OIDC (`/api/auth/oidc`).
+
 Please contact the owner to be provided with the env file for the project :3

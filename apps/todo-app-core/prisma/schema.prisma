@@ -26,6 +26,8 @@ model User {
   email        String    @unique
   passwordHash String?
   googleId     String?   @unique
+  /// Keycloak / OIDC subject (`sub`) — shared identity across apps
+  authUserId   String?   @unique
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   sessions     Session[]

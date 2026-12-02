@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader } from "lucide-react";
 
 import { DEMO_MODE } from "@/lib/demo/constants";
+import { shouldSkipSilentSsoOnClient } from "@/lib/should-skip-silent-sso";
 import { safeNextPath } from "@/lib/safe-next-path";
 
 /**
@@ -17,11 +18,14 @@ export function SilentSso() {
 
   useEffect(() => {
     if (DEMO_MODE) return;
-    const skip =
-      searchParams.get("sso") === "0" ||
-      searchParams.get("oauth") === "failed" ||
-      searchParams.get("oauth") === "disabled";
-    if (skip) return;
+    if (
+      shouldSkipSilentSsoOnClient({
+        sso: searchParams.get("sso"),
+        oauth: searchParams.get("oauth"),
+      })
+    ) {
+      return;
+    }
 
     const next = safeNextPath(searchParams.get("next"));
     const q = new URLSearchParams({ prompt: "none" });

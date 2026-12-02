@@ -11,6 +11,12 @@ import { createHash, randomBytes } from "crypto";
 import { Request, Response } from "express";
 import { PrismaService } from "../prisma/prisma.service";
 import { AUTH_COOKIE } from "./auth.guard";
+import {
+  TODO_SSO_SUPPRESS_COOKIE,
+  isSilentPrompt,
+  safeNextPath,
+  shouldBlockSilentSso,
+} from "./oidc-safety";
 
 const cookieOptions = {
   path: "/",
@@ -22,7 +28,7 @@ const cookieOptions = {
 
 const PKCE_COOKIE = "todo-oidc-pkce";
 /** After local logout, block silent SSO until explicit Login click. */
-const SUPPRESS_COOKIE = "todo-sso-suppress";
+const SUPPRESS_COOKIE = TODO_SSO_SUPPRESS_COOKIE;
 
 const suppressCookieOptions = {
   path: "/",
@@ -43,20 +49,6 @@ function oidcConfigured() {
 
 function issuerBase() {
   return process.env.OIDC_ISSUER!.replace(/\/$/, "");
-}
-
-function safeNextPath(value?: string | null): string | null {
-  if (!value) return null;
-  let decoded = value;
-  try {
-    decoded = decodeURIComponent(value);
-  } catch {
-    return null;
-  }
-  if (!decoded.startsWith("/") || decoded.startsWith("//") || decoded.includes("://")) {
-    return null;
-  }
-  return decoded;
 }
 
 function encodeState(payload: Record<string, string>) {
@@ -109,10 +101,10 @@ export class OidcController {
       /\/$/,
       "",
     );
-    const silent = prompt?.trim() === "none";
+    const silent = isSilentPrompt(prompt);
 
     // Local logout sets suppress cookie — do not bounce user back in via silent SSO.
-    if (silent && req.cookies?.[SUPPRESS_COOKIE] === "1") {
+    if (shouldBlockSilentSso(prompt, req.cookies?.[SUPPRESS_COOKIE])) {
       return res.redirect(`${appBase}/sign-in?sso=0`);
     }
 

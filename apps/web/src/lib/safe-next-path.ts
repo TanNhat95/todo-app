@@ -12,7 +12,7 @@ export function safeNextPath(value?: string | null): string | null {
   if (!decoded.startsWith("/") || decoded.startsWith("//")) {
     return null;
   }
-  if (decoded.includes("://")) {
+  if (decoded.includes("://") || decoded.includes("\\")) {
     return null;
   }
 

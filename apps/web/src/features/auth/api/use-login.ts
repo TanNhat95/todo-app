@@ -28,11 +28,8 @@ export const useLogin = () => {
     onSuccess: () => {
       toast.success("Logged in");
       queryClient.invalidateQueries({ queryKey: ["current"] });
-      if (next) {
-        router.replace(next);
-        router.refresh();
-        return;
-      }
+      // Go straight to boot redirect (`/`) — avoid lingering on sign-in then flashing empty dashboard.
+      router.replace(next ?? "/");
       router.refresh();
     },
     onError: () => {

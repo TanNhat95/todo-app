@@ -60,11 +60,18 @@ export const UserButton = () => {
         </div>
         <DottedSeparator className="mb-1" />
         <DropdownMenuItem
-          onClick={() => logout()}
+          onClick={() => logout("local")}
           className="h-10 flex items-center justify-center text-amber-700 font-medium cursor-pointer"
         >
           <LogOut className="size-4 mr-2" />
           Log out
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => logout("everywhere")}
+          className="h-10 flex items-center justify-center text-muted-foreground font-medium cursor-pointer"
+        >
+          <LogOut className="size-4 mr-2" />
+          Log out everywhere
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -21,6 +21,16 @@ const cookieOptions = {
 };
 
 const PKCE_COOKIE = "todo-oidc-pkce";
+/** After local logout, block silent SSO until explicit Login click. */
+const SUPPRESS_COOKIE = "todo-sso-suppress";
+
+const suppressCookieOptions = {
+  path: "/",
+  httpOnly: true,
+  secure: process.env.COOKIE_SECURE === "true",
+  sameSite: "lax" as const,
+  maxAge: 60 * 60 * 24 * 30 * 1000,
+};
 
 function oidcConfigured() {
   return Boolean(
@@ -83,6 +93,7 @@ export class OidcController {
 
   @Get()
   start(
+    @Req() req: Request,
     @Query("next") next: string | undefined,
     @Query("hint") hint: string | undefined,
     @Query("prompt") prompt: string | undefined,
@@ -94,7 +105,22 @@ export class OidcController {
       );
     }
 
+    const appBase = (process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000").replace(
+      /\/$/,
+      "",
+    );
     const silent = prompt?.trim() === "none";
+
+    // Local logout sets suppress cookie — do not bounce user back in via silent SSO.
+    if (silent && req.cookies?.[SUPPRESS_COOKIE] === "1") {
+      return res.redirect(`${appBase}/sign-in?sso=0`);
+    }
+
+    // Explicit login click clears suppress so future silent SSO works again.
+    if (!silent) {
+      res.clearCookie(SUPPRESS_COOKIE, { path: "/" });
+    }
+
     const verifier = base64url(randomBytes(32));
     const state = encodeState({
       next: safeNextPath(next) ?? "",
@@ -124,9 +150,6 @@ export class OidcController {
     }
     if (silent) {
       params.set("prompt", "none");
-    } else if (hint?.trim() === "google") {
-      // Force interactive re-auth through Keycloak → Google after logout.
-      params.set("prompt", "login");
     }
 
     return res.redirect(`${issuerBase()}/protocol/openid-connect/auth?${params}`);
@@ -249,21 +272,28 @@ export class OidcController {
       },
     });
 
+    res.clearCookie(SUPPRESS_COOKIE, { path: "/" });
     res.cookie(AUTH_COOKIE, token, cookieOptions);
     return res.redirect(ok);
   }
 
-  /**
-   * End Todo session + Keycloak SSO session, then land on sign-in with sso=0
-   * so silent SSO does not bounce the user back in.
-   */
+  /** Local logout — clear Todo only; keep Keycloak so Dashboard SSO stays. */
   @Get("logout")
   async logout(@Req() req: Request, @Res() res: Response) {
-    const token = req.cookies?.[AUTH_COOKIE] as string | undefined;
-    if (token) {
-      await this.prisma.session.deleteMany({ where: { token } }).catch(() => undefined);
-    }
-    res.clearCookie(AUTH_COOKIE, { path: "/" });
+    await this.clearLocalSession(req, res);
+    res.cookie(SUPPRESS_COOKIE, "1", suppressCookieOptions);
+    const appBase = (process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000").replace(
+      /\/$/,
+      "",
+    );
+    return res.redirect(`${appBase}/sign-in?sso=0`);
+  }
+
+  /** Global logout — clear Todo + end Keycloak SSO (Sign out everywhere). */
+  @Get("logout/everywhere")
+  async logoutEverywhere(@Req() req: Request, @Res() res: Response) {
+    await this.clearLocalSession(req, res);
+    res.clearCookie(SUPPRESS_COOKIE, { path: "/" });
 
     const appBase = (process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000").replace(
       /\/$/,
@@ -272,6 +302,7 @@ export class OidcController {
     const postLogout = `${appBase}/sign-in?sso=0`;
 
     if (!oidcConfigured()) {
+      res.cookie(SUPPRESS_COOKIE, "1", suppressCookieOptions);
       return res.redirect(postLogout);
     }
 
@@ -282,5 +313,13 @@ export class OidcController {
     return res.redirect(
       `${issuerBase()}/protocol/openid-connect/logout?${params.toString()}`,
     );
+  }
+
+  private async clearLocalSession(req: Request, res: Response) {
+    const token = req.cookies?.[AUTH_COOKIE] as string | undefined;
+    if (token) {
+      await this.prisma.session.deleteMany({ where: { token } }).catch(() => undefined);
+    }
+    res.clearCookie(AUTH_COOKIE, { path: "/" });
   }
 }

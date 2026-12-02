@@ -1,13 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-/** Full logout: clear Todo cookie via BFF then end Keycloak SSO session. */
+type LogoutMode = "local" | "everywhere";
+
+/** Local: this app only. Everywhere: also end Keycloak SSO. */
 export const useLogout = () => {
   const queryClient = useQueryClient();
 
-  const mutation = useMutation<void, Error>({
-    mutationFn: async () => {
+  const mutation = useMutation<void, Error, LogoutMode | void>({
+    mutationFn: async (mode) => {
       queryClient.clear();
-      window.location.assign("/api/auth/oidc/logout");
+      const path =
+        mode === "everywhere"
+          ? "/api/auth/oidc/logout/everywhere"
+          : "/api/auth/oidc/logout";
+      window.location.assign(path);
     },
   });
 

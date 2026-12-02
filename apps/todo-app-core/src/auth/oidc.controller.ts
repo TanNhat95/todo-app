@@ -124,6 +124,9 @@ export class OidcController {
     }
     if (silent) {
       params.set("prompt", "none");
+    } else if (hint?.trim() === "google") {
+      // Force interactive re-auth through Keycloak → Google after logout.
+      params.set("prompt", "login");
     }
 
     return res.redirect(`${issuerBase()}/protocol/openid-connect/auth?${params}`);
@@ -250,7 +253,10 @@ export class OidcController {
     return res.redirect(ok);
   }
 
-  /** Local logout only — clears Todo session cookie; Keycloak SSO session stays. */
+  /**
+   * End Todo session + Keycloak SSO session, then land on sign-in with sso=0
+   * so silent SSO does not bounce the user back in.
+   */
   @Get("logout")
   async logout(@Req() req: Request, @Res() res: Response) {
     const token = req.cookies?.[AUTH_COOKIE] as string | undefined;
@@ -258,7 +264,23 @@ export class OidcController {
       await this.prisma.session.deleteMany({ where: { token } }).catch(() => undefined);
     }
     res.clearCookie(AUTH_COOKIE, { path: "/" });
-    const dest = process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000/sign-in";
-    return res.redirect(dest.includes("sign-in") ? dest : `${dest.replace(/\/$/, "")}/sign-in`);
+
+    const appBase = (process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000").replace(
+      /\/$/,
+      "",
+    );
+    const postLogout = `${appBase}/sign-in?sso=0`;
+
+    if (!oidcConfigured()) {
+      return res.redirect(postLogout);
+    }
+
+    const params = new URLSearchParams({
+      client_id: process.env.OIDC_CLIENT_ID!,
+      post_logout_redirect_uri: postLogout,
+    });
+    return res.redirect(
+      `${issuerBase()}/protocol/openid-connect/logout?${params.toString()}`,
+    );
   }
 }

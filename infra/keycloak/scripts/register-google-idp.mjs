@@ -78,6 +78,8 @@ const body = {
     defaultScope: "openid email profile",
     syncMode: "IMPORT",
     useJwksUrl: "true",
+    // Ask Google to show account picker again after Keycloak logout.
+    prompt: "select_account",
   },
 };
 

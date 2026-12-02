@@ -14,6 +14,8 @@ import { AUTH_COOKIE } from "./auth.guard";
 import {
   TODO_SSO_SUPPRESS_COOKIE,
   isSilentPrompt,
+  keycloakLogoutUrl,
+  safeKeycloakLogoutContinue,
   safeNextPath,
   shouldBlockSilentSso,
 } from "./oidc-safety";
@@ -281,7 +283,7 @@ export class OidcController {
     return res.redirect(`${appBase}/sign-in?sso=0`);
   }
 
-  /** Global logout — clear Todo + end Keycloak SSO (Sign out everywhere). */
+  /** Global logout — clear Todo, peer app session, then Keycloak SSO. */
   @Get("logout/everywhere")
   async logoutEverywhere(@Req() req: Request, @Res() res: Response) {
     await this.clearLocalSession(req, res);
@@ -298,13 +300,45 @@ export class OidcController {
       return res.redirect(postLogout);
     }
 
-    const params = new URLSearchParams({
-      client_id: process.env.OIDC_CLIENT_ID!,
-      post_logout_redirect_uri: postLogout,
+    const kcLogout = keycloakLogoutUrl({
+      issuer: process.env.OIDC_ISSUER!,
+      clientId: process.env.OIDC_CLIENT_ID!,
+      postLogoutRedirectUri: postLogout,
     });
-    return res.redirect(
-      `${issuerBase()}/protocol/openid-connect/logout?${params.toString()}`,
+
+    const peer = process.env.OIDC_PEER_LOGOUT_URL?.trim();
+    if (peer) {
+      const url = new URL(peer);
+      url.searchParams.set("continue", kcLogout);
+      return res.redirect(url.toString());
+    }
+
+    return res.redirect(kcLogout);
+  }
+
+  /**
+   * Called by the peer app during logout-everywhere (top-level redirect).
+   * Clears this app's cookie, then continues to Keycloak end-session.
+   */
+  @Get("peer-logout")
+  async peerLogout(
+    @Req() req: Request,
+    @Query("continue") cont: string | undefined,
+    @Res() res: Response,
+  ) {
+    await this.clearLocalSession(req, res);
+    res.clearCookie(SUPPRESS_COOKIE, { path: "/" });
+
+    const appBase = (process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000").replace(
+      /\/$/,
+      "",
     );
+    const fallback = `${appBase}/sign-in?sso=0`;
+    const next =
+      (oidcConfigured()
+        ? safeKeycloakLogoutContinue(cont, process.env.OIDC_ISSUER!)
+        : null) ?? fallback;
+    return res.redirect(next);
   }
 
   private async clearLocalSession(req: Request, res: Response) {

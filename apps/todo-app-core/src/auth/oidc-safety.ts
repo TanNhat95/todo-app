@@ -46,3 +46,44 @@ export function shouldSkipSilentSsoOnClient(params: {
     params.sso === "0" || params.oauth === "failed" || params.oauth === "disabled"
   );
 }
+
+/**
+ * Peer-logout `continue` may only be our Keycloak end-session URL
+ * (prevents open redirect when chaining logout-everywhere across apps).
+ */
+export function safeKeycloakLogoutContinue(
+  continueUrl: string | undefined,
+  issuer: string,
+): string | null {
+  if (!continueUrl || !issuer.trim()) return null;
+  let decoded = continueUrl;
+  try {
+    decoded = decodeURIComponent(continueUrl);
+  } catch {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(decoded);
+  } catch {
+    return null;
+  }
+  const base = issuer.replace(/\/$/, "");
+  const expectedPath = `${new URL(base).pathname.replace(/\/$/, "")}/protocol/openid-connect/logout`;
+  if (url.origin !== new URL(base).origin) return null;
+  if (url.pathname.replace(/\/$/, "") !== expectedPath.replace(/\/$/, "")) return null;
+  return url.toString();
+}
+
+/** Build Keycloak end-session URL for this client. */
+export function keycloakLogoutUrl(input: {
+  issuer: string;
+  clientId: string;
+  postLogoutRedirectUri: string;
+}): string {
+  const params = new URLSearchParams({
+    client_id: input.clientId,
+    post_logout_redirect_uri: input.postLogoutRedirectUri,
+  });
+  return `${input.issuer.replace(/\/$/, "")}/protocol/openid-connect/logout?${params}`;
+}

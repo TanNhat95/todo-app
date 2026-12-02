@@ -19,7 +19,18 @@ docker compose up -d
 | `todo-app` | `todo-app-local-secret` | `http://localhost:3000/api/auth/oidc/callback` |
 | `dashboard-app` | `dashboard-app-local-secret` | `http://localhost:8788/auth/oidc/callback` |
 
-Google IdP federation: configure later in Keycloak Admin → Identity providers → Google (use the same Google OAuth client as Todo, with an extra redirect URI for Keycloak).
+### Google IdP (shared SSO)
+
+```bash
+# from repo root — uses GOOGLE_* from apps/todo-app-core/.env
+node infra/keycloak/scripts/register-google-idp.mjs
+```
+
+In Google Cloud Console → OAuth client, add Authorized redirect URI:
+
+`http://localhost:8080/realms/usdc/broker/google/endpoint`
+
+Both Todo and DCIM “Login with Google” go through Keycloak (`kc_idp_hint=google`) so a Google login on one app SSOs into the other.
 
 ## Stop
 

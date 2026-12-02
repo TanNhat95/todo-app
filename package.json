@@ -19,7 +19,8 @@
     "neon:wire": "node scripts/wire-neon-env.mjs",
     "keycloak:up": "docker compose -f infra/keycloak/docker-compose.yml up -d",
     "keycloak:down": "docker compose -f infra/keycloak/docker-compose.yml down",
-    "keycloak:logs": "docker compose -f infra/keycloak/docker-compose.yml logs -f"
+    "keycloak:logs": "docker compose -f infra/keycloak/docker-compose.yml logs -f",
+    "keycloak:google": "node infra/keycloak/scripts/register-google-idp.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.13",

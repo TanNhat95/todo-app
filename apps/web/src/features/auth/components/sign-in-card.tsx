@@ -8,7 +8,7 @@ import { useForm } from "react-hook-form";
 import { useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 
-import { signInWithOidc, signUpWithGithub, signUpWithGoogle } from "@/lib/oauth";
+import { signUpWithGithub, signUpWithGoogle } from "@/lib/oauth";
 import { safeNextPath } from "@/lib/safe-next-path";
 import { DottedSeparator } from "@/components/dotted-separator";
 import { Button } from "@/components/ui/button";
@@ -119,17 +119,8 @@ export const SignInCard = () => {
           </div>
           <CardContent className="p-7 flex flex-col gap-y-4">
             <Button
-              onClick={() => signInWithOidc(next ?? undefined)}
-              disabled={isPending}
-              size="lg"
-              className="w-full"
-            >
-              Login with SSO
-            </Button>
-            <Button
               onClick={() => signUpWithGoogle(next ?? undefined)}
               disabled={isPending}
-              variant="secondary"
               size="lg"
               className="w-full"
             >

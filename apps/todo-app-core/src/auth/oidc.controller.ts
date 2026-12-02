@@ -82,7 +82,11 @@ export class OidcController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  start(@Query("next") next: string | undefined, @Res() res: Response) {
+  start(
+    @Query("next") next: string | undefined,
+    @Query("hint") hint: string | undefined,
+    @Res() res: Response,
+  ) {
     if (!oidcConfigured()) {
       throw new ServiceUnavailableException(
         "OIDC is not configured. Set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URI.",
@@ -112,6 +116,9 @@ export class OidcController {
       code_challenge: pkceChallenge(verifier),
       code_challenge_method: "S256",
     });
+    if (hint?.trim()) {
+      params.set("kc_idp_hint", hint.trim());
+    }
 
     return res.redirect(`${issuerBase()}/protocol/openid-connect/auth?${params}`);
   }

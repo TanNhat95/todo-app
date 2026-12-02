@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { getCurrent } from "@/features/auth/queries";
 import { SignInCard } from "@/features/auth/components/sign-in-card";
+import { SilentSso } from "@/features/auth/components/silent-sso";
 import { safeNextPath } from "@/lib/safe-next-path";
 
 type SignInPageProps = {
@@ -18,7 +20,14 @@ const SignInPage = async ({ searchParams }: SignInPageProps) => {
     redirect(next ?? "/");
   }
 
-  return <SignInCard />;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <SilentSso />
+      </Suspense>
+      <SignInCard />
+    </>
+  );
 };
 
 export default SignInPage;

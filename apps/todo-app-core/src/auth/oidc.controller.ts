@@ -85,6 +85,7 @@ export class OidcController {
   start(
     @Query("next") next: string | undefined,
     @Query("hint") hint: string | undefined,
+    @Query("prompt") prompt: string | undefined,
     @Res() res: Response,
   ) {
     if (!oidcConfigured()) {
@@ -93,10 +94,12 @@ export class OidcController {
       );
     }
 
+    const silent = prompt?.trim() === "none";
     const verifier = base64url(randomBytes(32));
     const state = encodeState({
       next: safeNextPath(next) ?? "",
       n: randomBytes(8).toString("hex"),
+      ...(silent ? { silent: "1" } : {}),
     });
 
     res.cookie(PKCE_COOKIE, verifier, {
@@ -119,6 +122,9 @@ export class OidcController {
     if (hint?.trim()) {
       params.set("kc_idp_hint", hint.trim());
     }
+    if (silent) {
+      params.set("prompt", "none");
+    }
 
     return res.redirect(`${issuerBase()}/protocol/openid-connect/auth?${params}`);
   }
@@ -135,12 +141,21 @@ export class OidcController {
       process.env.OAUTH_FAILURE_REDIRECT ||
       "http://localhost:3000/sign-in?oauth=failed";
     const okBase = process.env.OAUTH_SUCCESS_REDIRECT || "http://localhost:3000";
+    const parsed = decodeState(state);
+    const silentFail = `${okBase.replace(/\/$/, "")}/sign-in?sso=0`;
 
     if (error || !code || !oidcConfigured()) {
+      if (
+        parsed?.silent === "1" ||
+        error === "login_required" ||
+        error === "interaction_required" ||
+        error === "consent_required"
+      ) {
+        return res.redirect(silentFail);
+      }
       return res.redirect(fail);
     }
 
-    const parsed = decodeState(state);
     const nextPath = safeNextPath(parsed?.next ?? null);
     const ok = nextPath ? new URL(nextPath, okBase).toString() : okBase;
 

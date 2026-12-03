@@ -13,6 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  RAILWAY_PROJECT_ID: c751237f-f1d4-41e7-aaa3-e40e94e18a98
+  RAILWAY_ENVIRONMENT: production
   RAILWAY_SERVICE_ID: c44930ca-15d9-442f-b438-40da4dababd1
   HEALTH_URL: https://todo-app-core-production.up.railway.app/api/health
 
@@ -29,32 +31,59 @@ jobs:
       - name: Install Railway CLI
         run: npm install -g @railway/cli
 
-      - name: Capture previous SUCCESS deployment
-        id: previous
+      - name: Configure Railway CLI auth
+        working-directory: .
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_CONFIG_B64: ${{ secrets.RAILWAY_CONFIG_B64 }}
         run: |
           set -euo pipefail
-          PREV=$(railway deployment list --service "$RAILWAY_SERVICE_ID" --json --limit 20 \
+          if [ -z "${RAILWAY_CONFIG_B64:-}" ]; then
+            echo "Missing secret RAILWAY_CONFIG_B64"
+            exit 1
+          fi
+          # Do not set RAILWAY_API_TOKEN/RAILWAY_TOKEN — OAuth session tokens are rejected there.
+          unset RAILWAY_API_TOKEN RAILWAY_TOKEN || true
+          mkdir -p "$HOME/.railway"
+          echo "$RAILWAY_CONFIG_B64" | base64 -d > "$HOME/.railway/config.json"
+          railway whoami
+
+      - name: Capture previous SUCCESS deployment
+        id: previous
+        run: |
+          set -euo pipefail
+          unset RAILWAY_API_TOKEN RAILWAY_TOKEN || true
+          PREV=$(railway deployment list \
+            --project "$RAILWAY_PROJECT_ID" \
+            --environment "$RAILWAY_ENVIRONMENT" \
+            --service "$RAILWAY_SERVICE_ID" \
+            --json --limit 20 \
             | jq -r '[.[] | select(.status=="SUCCESS")][0].id // empty')
           echo "id=$PREV" >> "$GITHUB_OUTPUT"
           echo "Previous SUCCESS deployment: ${PREV:-none}"
 
       - name: Deploy to Railway
         id: deploy
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: railway up --service "$RAILWAY_SERVICE_ID" --ci
+        run: |
+          set -euo pipefail
+          unset RAILWAY_API_TOKEN RAILWAY_TOKEN || true
+          railway up \
+            --project "$RAILWAY_PROJECT_ID" \
+            --environment "$RAILWAY_ENVIRONMENT" \
+            --service "$RAILWAY_SERVICE_ID" \
+            --ci
 
       - name: Wait for deployment SUCCESS (Railway healthcheckPath gated)
         id: wait
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
           set -euo pipefail
+          unset RAILWAY_API_TOKEN RAILWAY_TOKEN || true
           # healthcheckPath=/api/health: Railway only marks SUCCESS if healthy; prior stays live otherwise.
           for i in $(seq 1 36); do
-            ROW=$(railway deployment list --service "$RAILWAY_SERVICE_ID" --json --limit 1)
+            ROW=$(railway deployment list \
+              --project "$RAILWAY_PROJECT_ID" \
+              --environment "$RAILWAY_ENVIRONMENT" \
+              --service "$RAILWAY_SERVICE_ID" \
+              --json --limit 1)
             STATUS=$(echo "$ROW" | jq -r '.[0].status // empty')
             ID=$(echo "$ROW" | jq -r '.[0].id // empty')
             echo "Attempt $i → $ID status=$STATUS"
@@ -84,13 +113,17 @@ jobs:
       - name: Automatic rollback via Railway GraphQL
         if: failure() && steps.deploy.outcome == 'success' && steps.previous.outputs.id != ''
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           PREV: ${{ steps.previous.outputs.id }}
         run: |
           set -euo pipefail
+          TOKEN=$(jq -r '.user.accessToken // empty' "$HOME/.railway/config.json")
+          if [ -z "$TOKEN" ]; then
+            echo "Missing accessToken in Railway config"
+            exit 1
+          fi
           echo "Rolling back to deployment $PREV"
           RESP=$(curl -sS -X POST https://backboard.railway.com/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_TOKEN" \
+            -H "Authorization: Bearer $TOKEN" \
             -H "Content-Type: application/json" \
             -d "{\"query\":\"mutation(\$id: String!){ deploymentRollback(id: \$id) }\",\"variables\":{\"id\":\"$PREV\"}}")
           echo "$RESP"

@@ -1,13 +1,16 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
   Req,
+  Res,
   UnauthorizedException,
   UploadedFile,
   UseGuards,
@@ -15,12 +18,22 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { MemberRole } from "@prisma/client";
+import { Response } from "express";
 import { memoryStorage } from "multer";
 import { AuthGuard } from "../auth/auth.guard";
 import { buildAnalytics } from "../common/analytics";
 import { getMember, getMemberIncludingDeleted, inviteCode } from "../common/members.util";
 import { doc, list } from "../common/serialize";
 import { PrismaService } from "../prisma/prisma.service";
+import {
+  importWorkspacesFromRows,
+  parseWorkspaceImportCsv,
+  parseWorkspaceImportXlsx,
+  previewWorkspaceImport,
+  workspaceImportTemplateCsv,
+  workspaceImportTemplateXlsx,
+  type WorkspaceImportRow,
+} from "./import.util";
 
 type Authed = { user: { $id: string } };
 
@@ -42,6 +55,99 @@ export class WorkspacesController {
       orderBy: { createdAt: "desc" },
     });
     return { data: list(rows) };
+  }
+
+  /** Static paths before :workspaceId — Excel preferred; CSV kept as fallback. */
+  @Get("import/template")
+  importTemplate(@Res() res: Response) {
+    const xlsx = workspaceImportTemplateXlsx();
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="workspace-import-template.xlsx"',
+    );
+    res.send(xlsx);
+  }
+
+  @Get("import/template.csv")
+  importTemplateCsv(@Res() res: Response) {
+    const csv = workspaceImportTemplateCsv();
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="workspace-import-template.csv"',
+    );
+    res.send(csv);
+  }
+
+  @Post("import/preview")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage() }))
+  async previewImport(
+    @UploadedFile() file?: Express.Multer.File,
+    @Body() body?: { csv?: string },
+  ) {
+    const rows = this.parseImportUpload(file, body);
+    const preview = await previewWorkspaceImport(this.prisma, rows);
+    return { data: preview };
+  }
+
+  @Post("import")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage() }))
+  async importFile(
+    @Req() req: Authed,
+    @UploadedFile() file?: Express.Multer.File,
+    @Body() body?: { csv?: string },
+  ) {
+    const rows = this.parseImportUpload(file, body);
+    // Create-only: existing siteId/unitId rows are skipped with errors.
+    const result = await importWorkspacesFromRows(
+      this.prisma,
+      req.user.$id,
+      rows,
+    );
+    return { data: result };
+  }
+
+  private parseImportUpload(
+    file?: Express.Multer.File,
+    body?: { csv?: string },
+  ): WorkspaceImportRow[] {
+    const name = (file?.originalname || "").toLowerCase();
+    const isXlsx =
+      name.endsWith(".xlsx") ||
+      name.endsWith(".xls") ||
+      file?.mimetype?.includes("spreadsheet") ||
+      file?.mimetype ===
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    let rows: WorkspaceImportRow[];
+    try {
+      if (file?.buffer && isXlsx) {
+        rows = parseWorkspaceImportXlsx(file.buffer);
+      } else {
+        const text =
+          file?.buffer?.toString("utf8") ||
+          (typeof body?.csv === "string" ? body.csv : "");
+        if (!text.trim()) {
+          throw new BadRequestException("Excel (.xlsx) or CSV file required");
+        }
+        rows = parseWorkspaceImportCsv(text);
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException(
+        err instanceof Error ? err.message : "Invalid import file",
+      );
+    }
+    if (rows.length === 0) {
+      throw new BadRequestException("No data rows in import file");
+    }
+    return rows;
   }
 
   @Get(":workspaceId")
@@ -68,7 +174,14 @@ export class WorkspacesController {
   @UseInterceptors(FileInterceptor("image", { storage: memoryStorage() }))
   async create(
     @Req() req: Authed,
-    @Body() body: { name?: string },
+    @Body()
+    body: {
+      name?: string;
+      siteId?: string;
+      unitId?: string;
+      defaultAssigneeId?: string;
+      slaDays?: string | number;
+    },
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const name = body.name?.trim();
@@ -79,12 +192,19 @@ export class WorkspacesController {
       imageUrl = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
     }
 
+    const siteId = body.siteId?.trim() || null;
+    const unitId = body.unitId?.trim() || null;
+    const slaDays = parseSlaDays(body.slaDays);
+
     const workspace = await this.prisma.workspace.create({
       data: {
         name,
         userId: req.user.$id,
         imageUrl,
         inviteCode: inviteCode(),
+        siteId,
+        unitId,
+        ...(slaDays != null ? { slaDays } : {}),
         members: {
           create: {
             userId: req.user.$id,
@@ -102,7 +222,14 @@ export class WorkspacesController {
   async update(
     @Req() req: Authed,
     @Param("workspaceId") workspaceId: string,
-    @Body() body: { name?: string },
+    @Body()
+    body: {
+      name?: string;
+      siteId?: string;
+      unitId?: string;
+      defaultAssigneeId?: string | null;
+      slaDays?: string | number;
+    },
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const member = await getMember(this.prisma, workspaceId, req.user.$id);
@@ -110,10 +237,49 @@ export class WorkspacesController {
       throw new UnauthorizedException("Unauthorized");
     }
 
-    const data: { name?: string; imageUrl?: string } = {};
+    const data: {
+      name?: string;
+      imageUrl?: string;
+      siteId?: string | null;
+      unitId?: string | null;
+      defaultAssigneeId?: string | null;
+      slaDays?: number;
+    } = {};
     if (body.name) data.name = body.name.trim();
     if (file?.buffer) {
       data.imageUrl = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
+    }
+    if (body.siteId !== undefined) {
+      data.siteId = body.siteId.trim() || null;
+    }
+    if (body.unitId !== undefined) {
+      data.unitId = body.unitId.trim() || null;
+    }
+    if (body.slaDays !== undefined) {
+      const slaDays = parseSlaDays(body.slaDays);
+      if (slaDays == null) {
+        throw new BadRequestException("slaDays must be a positive number");
+      }
+      data.slaDays = slaDays;
+    }
+    if (body.defaultAssigneeId !== undefined) {
+      const raw =
+        body.defaultAssigneeId === null ||
+        body.defaultAssigneeId === "" ||
+        body.defaultAssigneeId === "unassigned"
+          ? null
+          : body.defaultAssigneeId;
+      if (raw) {
+        const assignee = await this.prisma.member.findFirst({
+          where: { id: raw, workspaceId, deletedAt: null },
+        });
+        if (!assignee) {
+          throw new BadRequestException("defaultAssigneeId must be a workspace member");
+        }
+        data.defaultAssigneeId = assignee.id;
+      } else {
+        data.defaultAssigneeId = null;
+      }
     }
 
     const workspace = await this.prisma.workspace.update({
@@ -199,4 +365,11 @@ export class WorkspacesController {
     });
     return { data };
   }
+}
+
+function parseSlaDays(raw: string | number | undefined | null): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return undefined;
+  return n;
 }

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Workspace" ADD COLUMN "slaDays" INTEGER NOT NULL DEFAULT 1;

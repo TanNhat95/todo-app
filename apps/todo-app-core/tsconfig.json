@@ -10,7 +10,8 @@
     "sourceMap": true,
     "rootDir": "./src",
     "outDir": "./dist",
-    "incremental": true,
+    // incremental + nest deleteOutDir can skip emit and break `nest start --watch` (MODULE_NOT_FOUND dist/main)
+    "incremental": false,
     "skipLibCheck": true,
     "strict": true,
     "esModuleInterop": true

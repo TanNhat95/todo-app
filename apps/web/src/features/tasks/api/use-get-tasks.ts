@@ -31,6 +31,7 @@ export const useGetTasks = ({
       assigneeId,
       dueDate,
     ],
+    enabled: Boolean(workspaceId),
     queryFn: async () => {
       const response = await client.api.tasks.$get({
         query: {

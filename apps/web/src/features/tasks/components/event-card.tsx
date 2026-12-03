@@ -13,8 +13,8 @@ import { TaskStatus } from "../types";
 
 interface EventCardProps {
   title: string;
-  assignee: Member;
-  project: Project;
+  assignee?: Member | { $id: string; name: string; email?: string };
+  project?: Project | { name?: string; imageUrl?: string };
   status: TaskStatus;
   id: string;
 };

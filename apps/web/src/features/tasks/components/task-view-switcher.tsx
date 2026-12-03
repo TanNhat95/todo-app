@@ -2,12 +2,13 @@
 
 import { useCallback } from "react";
 import { useQueryState } from "nuqs";
-import { Loader, PlusIcon } from "lucide-react";
+import { Loader, ListTodo, PlusIcon, RefreshCw } from "lucide-react";
 
 import { useProjectId } from "@/features/projects/hooks/use-project-id";
 import { useWorkspaceId } from "@/features/workspaces/hooks/use-workspace-id";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/empty-state";
 import { DottedSeparator } from "@/components/dotted-separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -45,9 +46,12 @@ export const TaskViewSwitcher = ({ hideProjectFilter }: TaskViewSwitcherProps) =
 
   const { mutate: bulkUpdate } = useBulkUpdateTasks();
 
-  const { 
-    data: tasks, 
-    isLoading: isLoadingTasks
+  const {
+    data: tasks,
+    isLoading: isLoadingTasks,
+    isError: isTasksError,
+    refetch,
+    isRefetching,
   } = useGetTasks({
     workspaceId,
     projectId: paramProjectId || projectId,
@@ -63,6 +67,13 @@ export const TaskViewSwitcher = ({ hideProjectFilter }: TaskViewSwitcherProps) =
       json: { tasks },
     });
   }, [bulkUpdate]);
+
+  const documents = tasks?.documents ?? [];
+  const hasFilters = Boolean(status || assigneeId || projectId || dueDate);
+  const emptyTitle = hasFilters ? "No tasks match these filters" : "No tasks yet";
+  const emptyDescription = hasFilters
+    ? "Clear filters or create a new task."
+    : "Create a task to populate this view.";
 
   return (
     <Tabs
@@ -105,20 +116,56 @@ export const TaskViewSwitcher = ({ hideProjectFilter }: TaskViewSwitcherProps) =
           <DataFilters hideProjectFilter={hideProjectFilter} />
         <DottedSeparator className="my-4" />
         {isLoadingTasks ? (
-          <div className="w-full border rounded-lg h-[200px] flex flex-col items-center justify-center">
+          <div className="w-full border rounded-lg h-[200px] flex flex-col items-center justify-center gap-2">
             <Loader className="size-5 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Loading tasks…</p>
           </div>
+        ) : isTasksError ? (
+          <EmptyState
+            icon={RefreshCw}
+            title="Couldn’t load tasks"
+            description="The API did not return task rows. Retry, or confirm you’re in the right workspace."
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => refetch()}
+                disabled={isRefetching}
+              >
+                {isRefetching ? (
+                  <Loader className="size-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-4 mr-2" />
+                )}
+                Retry
+              </Button>
+            }
+            className="border rounded-lg bg-muted/30"
+          />
+        ) : documents.length === 0 ? (
+          <EmptyState
+            icon={ListTodo}
+            title={emptyTitle}
+            description={emptyDescription}
+            action={
+              <Button size="sm" onClick={open}>
+                <PlusIcon className="size-4 mr-2" />
+                New task
+              </Button>
+            }
+            className="border rounded-lg bg-muted/30"
+          />
         ) : (
           <>
             <TabsContent value="table" className="mt-0">
-              <DataTable columns={columns} data={tasks?.documents ?? []} />
-            </TabsContent>  
+              <DataTable columns={columns} data={documents} />
+            </TabsContent>
             <TabsContent value="kanban" className="mt-0">
-              <DataKanban onChange={onKanbanChange} data={tasks?.documents ?? []} />
-            </TabsContent>  
+              <DataKanban onChange={onKanbanChange} data={documents} />
+            </TabsContent>
             <TabsContent value="calendar" className="mt-0 h-full pb-4">
-              <DataCalendar data={tasks?.documents ?? []} />
-            </TabsContent>  
+              <DataCalendar data={documents} />
+            </TabsContent>
           </>
         )}
       </div>

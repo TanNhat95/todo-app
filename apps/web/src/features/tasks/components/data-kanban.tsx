@@ -153,6 +153,8 @@ export const DataKanban = ({
     onChange(updatesPayload);
   }, [onChange]);
 
+  const totalTasks = boards.reduce((sum, board) => sum + tasks[board].length, 0);
+
   return (
     <DragDropContext onDragEnd={onDragEnd}>
       <div className="flex overflow-x-auto">
@@ -187,6 +189,11 @@ export const DataKanban = ({
                         )}
                       </Draggable>
                     ))}
+                    {tasks[board].length === 0 ? (
+                      <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+                        {totalTasks === 0 ? "No tasks" : "Empty"}
+                      </p>
+                    ) : null}
                     {provided.placeholder}
                   </div>
                 )}

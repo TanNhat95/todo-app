@@ -16,6 +16,7 @@ import { enUS } from "date-fns/locale";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/empty-state";
 import {
   Select,
   SelectContent,
@@ -136,21 +137,47 @@ const CustomToolbar = ({
 };
 
 export const DataCalendar = ({ data }: DataCalendarProps) => {
-  const [value, setValue] = useState(
-    data.length > 0 ? new Date(data[0].dueDate) : new Date(),
+  const datedTasks = data.filter(
+    (task): task is typeof task & { dueDate: string } => Boolean(task.dueDate),
   );
+
+  const [value, setValue] = useState(
+    datedTasks.length > 0 ? new Date(datedTasks[0].dueDate) : new Date(),
+  );
+
+  if (data.length === 0) {
+    return (
+      <EmptyState
+        icon={CalendarIcon}
+        title="No tasks on the calendar"
+        description="Tasks with a due date will appear here."
+        className="border rounded-lg bg-muted/30"
+      />
+    );
+  }
+
+  if (datedTasks.length === 0) {
+    return (
+      <EmptyState
+        icon={CalendarIcon}
+        title="No due dates set"
+        description="Add due dates to tasks to see them on the calendar."
+        className="border rounded-lg bg-muted/30"
+      />
+    );
+  }
 
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear();
-    const yearsFromTasks = data
+    const yearsFromTasks = datedTasks
       .map((task) => new Date(task.dueDate).getFullYear())
       .filter((year) => Number.isFinite(year));
     const minYear = Math.min(currentYear - 5, ...yearsFromTasks, value.getFullYear());
     const maxYear = Math.max(currentYear + 2, ...yearsFromTasks, value.getFullYear());
     return Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
-  }, [data, value]);
+  }, [datedTasks, value]);
 
-  const events = data.map((task) => ({
+  const events = datedTasks.map((task) => ({
     start: new Date(task.dueDate),
     end: new Date(task.dueDate),
     title: task.name,

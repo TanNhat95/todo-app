@@ -16,4 +16,8 @@ export const updateWorkspaceSchema = z.object({
     z.string().transform((value) => value === "" ? undefined : value),
   ])
   .optional(),
+  siteId: z.string().trim().optional(),
+  unitId: z.string().trim().optional(),
+  defaultAssigneeId: z.string().trim().optional(),
+  slaDays: z.coerce.number().int().positive().optional(),
 });

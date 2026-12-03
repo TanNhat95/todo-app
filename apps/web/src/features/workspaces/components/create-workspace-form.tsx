@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ImageIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
@@ -70,6 +71,12 @@ export const CreateWorkspaceForm = ({ onCancel }: CreateWorkspaceFormProps) => {
         <CardTitle className="text-xl font-bold">
           Create a new workspace
         </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Need ~100 site workspaces?{" "}
+          <Link href="/workspaces/import" className="underline">
+            Import from CSV
+          </Link>
+        </p>
       </CardHeader>
       <div className="px-7">
         <DottedSeparator />

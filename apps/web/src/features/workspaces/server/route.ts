@@ -156,7 +156,8 @@ const app = new Hono()
       const user = c.get("user");
 
       const { workspaceId } = c.req.param();
-      const { name, image } = c.req.valid("form");
+      const { name, image, siteId, unitId, defaultAssigneeId, slaDays } =
+        c.req.valid("form");
 
       const member = await getMember({
         databases,
@@ -193,7 +194,18 @@ const app = new Hono()
         workspaceId,
         {
           name,
-          imageUrl: uploadedImageUrl
+          imageUrl: uploadedImageUrl,
+          ...(siteId !== undefined ? { siteId: siteId || null } : {}),
+          ...(unitId !== undefined ? { unitId: unitId || null } : {}),
+          ...(defaultAssigneeId !== undefined
+            ? {
+                defaultAssigneeId:
+                  !defaultAssigneeId || defaultAssigneeId === "unassigned"
+                    ? null
+                    : defaultAssigneeId,
+              }
+            : {}),
+          ...(slaDays !== undefined ? { slaDays } : {}),
         }
       );
 

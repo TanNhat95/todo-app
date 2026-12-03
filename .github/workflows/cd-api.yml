@@ -1,0 +1,97 @@
+name: CD API (Railway promote-only-on-success)
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "apps/todo-app-core/**"
+      - ".github/workflows/cd-api.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cd-todo-api-production
+  cancel-in-progress: false
+
+env:
+  RAILWAY_SERVICE_ID: c44930ca-15d9-442f-b438-40da4dababd1
+  HEALTH_URL: https://todo-app-core-production.up.railway.app/api/health
+
+jobs:
+  deploy:
+    name: Deploy + health + rollback
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/todo-app-core
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Capture previous SUCCESS deployment
+        id: previous
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          PREV=$(railway deployment list --service "$RAILWAY_SERVICE_ID" --json --limit 20 \
+            | jq -r '[.[] | select(.status=="SUCCESS")][0].id // empty')
+          echo "id=$PREV" >> "$GITHUB_OUTPUT"
+          echo "Previous SUCCESS deployment: ${PREV:-none}"
+
+      - name: Deploy to Railway
+        id: deploy
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "$RAILWAY_SERVICE_ID" --ci
+
+      - name: Wait for deployment SUCCESS (Railway healthcheckPath gated)
+        id: wait
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          # healthcheckPath=/api/health: Railway only marks SUCCESS if healthy; prior stays live otherwise.
+          for i in $(seq 1 36); do
+            ROW=$(railway deployment list --service "$RAILWAY_SERVICE_ID" --json --limit 1)
+            STATUS=$(echo "$ROW" | jq -r '.[0].status // empty')
+            ID=$(echo "$ROW" | jq -r '.[0].id // empty')
+            echo "Attempt $i → $ID status=$STATUS"
+            case "$STATUS" in
+              SUCCESS) exit 0 ;;
+              FAILED|CRASHED|REMOVED) exit 1 ;;
+            esac
+            sleep 10
+          done
+          exit 1
+
+      - name: Public health probe
+        id: health
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 12); do
+            code=$(curl -sS -o /tmp/health.json -w "%{http_code}" "$HEALTH_URL" || true)
+            echo "Attempt $i → HTTP $code"
+            if [ "$code" = "200" ]; then
+              cat /tmp/health.json || true
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Automatic rollback via Railway GraphQL
+        if: failure() && steps.deploy.outcome == 'success' && steps.previous.outputs.id != ''
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          PREV: ${{ steps.previous.outputs.id }}
+        run: |
+          set -euo pipefail
+          echo "Rolling back to deployment $PREV"
+          RESP=$(curl -sS -X POST https://backboard.railway.com/graphql/v2 \
+            -H "Authorization: Bearer $RAILWAY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"query\":\"mutation(\$id: String!){ deploymentRollback(id: \$id) }\",\"variables\":{\"id\":\"$PREV\"}}")
+          echo "$RESP"
+          echo "$RESP" | jq -e '.data.deploymentRollback == true' >/dev/null

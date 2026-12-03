@@ -23,7 +23,18 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormDescription,
 } from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+import { useGetMembers } from "@/features/members/api/use-get-members";
+import { MemberAvatar } from "@/features/members/components/member-avatar";
 
 import { Workspace } from "../types";
 import { updateWorkspaceSchema } from "../schemas";
@@ -47,6 +58,7 @@ export const EditWorkspaceForm = ({ onCancel, initialValues }: EditWorkspaceForm
     mutate: resetInviteCode, 
     isPending: isResettingInviteCode
   } = useResetInviteCode();
+  const { data: members } = useGetMembers({ workspaceId: initialValues.$id });
 
   const [DeleteDialog, confirmDelete] = useConfirm(
     "Delete Workspace",
@@ -65,8 +77,12 @@ export const EditWorkspaceForm = ({ onCancel, initialValues }: EditWorkspaceForm
   const form = useForm<z.infer<typeof updateWorkspaceSchema>>({
     resolver: zodResolver(updateWorkspaceSchema),
     defaultValues: {
-      ...initialValues,
+      name: initialValues.name,
       image: initialValues.imageUrl ?? "",
+      siteId: initialValues.siteId ?? "",
+      unitId: initialValues.unitId ?? "",
+      defaultAssigneeId: initialValues.defaultAssigneeId ?? "unassigned",
+      slaDays: initialValues.slaDays ?? 1,
     },
   });
 
@@ -98,6 +114,10 @@ export const EditWorkspaceForm = ({ onCancel, initialValues }: EditWorkspaceForm
     const finalValues = {
       ...values,
       image: values.image instanceof File ? values.image : "",
+      siteId: values.siteId ?? "",
+      unitId: values.unitId ?? "",
+      defaultAssigneeId: values.defaultAssigneeId || "unassigned",
+      slaDays: values.slaDays ?? 1,
     };
 
     mutate({
@@ -229,6 +249,110 @@ export const EditWorkspaceForm = ({ onCancel, initialValues }: EditWorkspaceForm
                         </div>
                       </div>
                     </div>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="siteId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Site ID (Dashboard)</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          value={field.value ?? ""}
+                          placeholder="e.g. site-a"
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Maps Dashboard siteId → this workspace for alarm ingest.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="unitId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unit ID (DCIM, optional)</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          value={field.value ?? ""}
+                          placeholder="e.g. unit uuid"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="slaDays"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Alarm SLA (days)</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min={1}
+                          step={1}
+                          {...field}
+                          value={field.value ?? 1}
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === ""
+                                ? undefined
+                                : Number(e.target.value),
+                            )
+                          }
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Due date for alarm tasks = startedAt + this many days.
+                        Todo workspace SLA is the source of truth.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="defaultAssigneeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Default alarm assignee</FormLabel>
+                      <Select
+                        value={field.value || "unassigned"}
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Unassigned" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {(members?.documents ?? []).map((member) => (
+                            <SelectItem key={member.$id} value={member.$id}>
+                              <div className="flex items-center gap-x-2">
+                                <MemberAvatar
+                                  className="size-6"
+                                  name={member.name}
+                                />
+                                {member.name}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        New alarm tasks use this member, or stay unassigned if none.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
                   )}
                 />
               </div>

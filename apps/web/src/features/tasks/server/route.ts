@@ -106,8 +106,13 @@ const app = new Hono()
       }
 
       if (dueDate) {
-        console.log("dueDate: ", dueDate);
-        query.push(Query.equal("dueDate", dueDate));
+        // Day filter: FE sends local-midnight ISO; match [start, start+24h).
+        const start = new Date(dueDate);
+        if (!Number.isNaN(start.getTime())) {
+          const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+          query.push(Query.greaterThanEqual("dueDate", start.toISOString()));
+          query.push(Query.lessThan("dueDate", end.toISOString()));
+        }
       }
 
       if (search) {

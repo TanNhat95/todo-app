@@ -49,6 +49,23 @@ export const TaskOverview = ({
               {snakeCaseToTitleCase(task.status)}
             </Badge>
           </OverviewProperty>
+          {task.ruleKey ? (
+            <OverviewProperty label="Alarm rule">
+              <p className="text-sm font-medium font-mono">{task.ruleKey}</p>
+            </OverviewProperty>
+          ) : null}
+          {task.alarmLink ? (
+            <OverviewProperty label="Alarm link">
+              <a
+                href={task.alarmLink}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm font-medium text-blue-600 hover:underline truncate max-w-[220px]"
+              >
+                Open in Dashboard
+              </a>
+            </OverviewProperty>
+          ) : null}
         </div>
       </div>
     </div>

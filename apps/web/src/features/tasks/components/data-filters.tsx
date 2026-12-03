@@ -58,7 +58,13 @@ export const DataFilters = ({ hideProjectFilter }: DataFiltersProps) => {
     setFilters({ projectId: value === "all" ? null : value as string });
   };
 
-  if (isLoading) return null;
+  if (isLoading) {
+    return (
+      <div className="flex h-8 items-center text-sm text-muted-foreground">
+        Loading filters…
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col lg:flex-row gap-2">
@@ -127,9 +133,10 @@ export const DataFilters = ({ hideProjectFilter }: DataFiltersProps) => {
       <DatePicker
         placeholder="Due date"
         className="h-8 w-full lg:w-auto"
+        clearable
         value={dueDate ? new Date(dueDate) : undefined}
         onChange={(date) => {
-          setFilters({ dueDate: date ? date.toISOString() : null })
+          setFilters({ dueDate: date ? date.toISOString() : null });
         }}
       />
     </div>

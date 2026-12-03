@@ -44,7 +44,10 @@ export class TasksController {
         ...(assigneeId ? { assigneeId } : {}),
         ...(status ? { status } : {}),
         ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
-        ...(dueDate ? { dueDate: new Date(dueDate) } : {}),
+        // FE DatePicker sends local-midnight as ISO (e.g. Bangkok Dec 5 →
+        // 2026-12-04T17:00:00.000Z). Match the full local calendar day, not
+        // an exact timestamp (alarm dueDates are startedAt + SLA).
+        ...dueDateDayRange(dueDate),
       },
       orderBy: { createdAt: "desc" },
       include: {
@@ -262,4 +265,19 @@ export class TasksController {
     await this.prisma.task.delete({ where: { id: taskId } });
     return { data: { $id: taskId } };
   }
+}
+
+/**
+ * Treat dueDate query as a calendar-day filter.
+ * The client sends the start of the selected local day as an ISO instant;
+ * include every task whose dueDate falls in [start, start+24h).
+ */
+function dueDateDayRange(dueDate?: string): {
+  dueDate?: { gte: Date; lt: Date };
+} {
+  if (!dueDate?.trim()) return {};
+  const start = new Date(dueDate);
+  if (Number.isNaN(start.getTime())) return {};
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { dueDate: { gte: start, lt: end } };
 }

@@ -45,17 +45,25 @@ model Session {
 }
 
 model Workspace {
-  id         String    @id @default(cuid())
-  name       String
-  userId     String
-  owner      User      @relation("WorkspaceOwner", fields: [userId], references: [id], onDelete: Cascade)
-  imageUrl   String    @default("")
-  inviteCode String
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  members    Member[]
-  projects   Project[]
-  tasks      Task[]
+  id                String    @id @default(cuid())
+  name              String
+  userId            String
+  owner             User      @relation("WorkspaceOwner", fields: [userId], references: [id], onDelete: Cascade)
+  imageUrl          String    @default("")
+  inviteCode        String
+  /// Dashboard / DCIM site id → this workspace (1:1)
+  siteId            String?   @unique
+  /// DCIM unit id (optional alternate key for mapping)
+  unitId            String?   @unique
+  /// Member.id used as default assignee for alarm-ingested tasks (null = unassigned)
+  defaultAssigneeId String?
+  /// Contract SLA in days for alarm→task dueDate when ingest omits slaDays/slaHours
+  slaDays           Int       @default(1)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  members           Member[]
+  projects          Project[]
+  tasks             Task[]
 }
 
 model Member {
@@ -96,6 +104,14 @@ model Task {
   description String     @default("")
   dueDate     DateTime?
   position    Int        @default(1000)
+  /// Idempotency key from Dashboard alarm ingest
+  alarmId     String?    @unique
+  /// DCIM catalog key (temp.high, humi.high, … leak)
+  ruleKey     String?
+  severity    String?
+  alarmLink   String?
+  /// e.g. service:dashboard-alarms
+  createdBy   String?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 }

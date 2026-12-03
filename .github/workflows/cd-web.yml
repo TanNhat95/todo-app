@@ -1,0 +1,139 @@
+name: CD Web (Vercel promote-only-on-success)
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "apps/web/**"
+      - "packages/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cd-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cd-todo-web-production
+  cancel-in-progress: false
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_TODO_WEB }}
+  PROD_URL: https://todo-app-web-blush.vercel.app
+
+jobs:
+  deploy:
+    name: Deploy + promote
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace deps
+        working-directory: .
+        run: npm ci --legacy-peer-deps
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@68
+
+      - name: Capture previous production deployment
+        id: previous
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          PREV=$(vercel list todo-app-web --environment production --status READY --token "$VERCEL_TOKEN" --yes --json | jq -r '.[0].url // empty')
+          echo "url=$PREV" >> "$GITHUB_OUTPUT"
+          echo "Previous production: ${PREV:-none}"
+
+      - name: Pull Vercel env
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+
+      - name: Build (Vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --prod --token "$VERCEL_TOKEN"
+
+      - name: Deploy staged production (skip domain)
+        id: staged
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          URL=$(vercel deploy --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Staged: $URL"
+
+      - name: Health check staged deployment
+        id: health_staged
+        env:
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          URL="${{ steps.staged.outputs.url }}"
+          HDR=()
+          if [ -n "${BYPASS:-}" ]; then
+            HDR=(-H "x-vercel-protection-bypass: $BYPASS")
+          fi
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o /tmp/body.txt -w "%{http_code}" "${HDR[@]}" "$URL/" || true)
+            echo "Attempt $i → HTTP $code"
+            if [ "$code" = "200" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Staged health check failed"
+          exit 1
+
+      - name: Promote to production domain
+        id: promote
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel promote "${{ steps.staged.outputs.url }}" --yes --token "$VERCEL_TOKEN" --timeout 5m
+
+      - name: Health check production
+        id: health_prod
+        continue-on-error: true
+        env:
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          HDR=()
+          if [ -n "${BYPASS:-}" ]; then
+            HDR=(-H "x-vercel-protection-bypass: $BYPASS")
+          fi
+          sleep 15
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o /tmp/prod.txt -w "%{http_code}" "${HDR[@]}" "$PROD_URL/" || true)
+            echo "Attempt $i → HTTP $code"
+            if [ "$code" = "200" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Automatic rollback on production health failure
+        if: steps.health_prod.outcome == 'failure'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREV: ${{ steps.previous.outputs.url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PREV:-}" ]; then
+            echo "No previous production deployment to roll back to"
+            exit 1
+          fi
+          echo "Rolling back production to $PREV"
+          vercel rollback "$PREV" --yes --token "$VERCEL_TOKEN" --timeout 5m
+          exit 1

@@ -18,6 +18,13 @@ export function SilentSso() {
 
   useEffect(() => {
     if (DEMO_MODE) return;
+    // Prod Keycloak is not public (Railway OIDC_ISSUER was localhost). Opt-in via NEXT_PUBLIC_ENABLE_SILENT_SSO=true.
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.NEXT_PUBLIC_ENABLE_SILENT_SSO !== "true"
+    ) {
+      return;
+    }
     if (
       shouldSkipSilentSsoOnClient({
         sso: searchParams.get("sso"),

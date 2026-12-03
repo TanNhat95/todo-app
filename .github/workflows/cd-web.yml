@@ -49,7 +49,10 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          PREV=$(vercel list todo-app-web --environment production --status READY --token "$VERCEL_TOKEN" --yes --json | jq -r '.[0].url // empty')
+          PREV=$(vercel list todo-app-web --environment production --status READY --token "$VERCEL_TOKEN" --yes --json | jq -r '.deployments[0].url // empty')
+          if [ -n "$PREV" ] && [[ "$PREV" != http://* && "$PREV" != https://* ]]; then
+            PREV="https://$PREV"
+          fi
           echo "url=$PREV" >> "$GITHUB_OUTPUT"
           echo "Previous production: ${PREV:-none}"
 
@@ -69,7 +72,16 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          URL=$(vercel deploy --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          # Prefer local prebuilt output. Fall back to remote build if monorepo packaging fails.
+          set +e
+          URL=$(vercel deploy --prebuilt --prod --skip-domain --yes --token "$VERCEL_TOKEN" 2>/tmp/vercel-prebuilt.err)
+          status=$?
+          set -e
+          if [ $status -ne 0 ] || [ -z "${URL:-}" ]; then
+            echo "Prebuilt deploy failed; falling back to remote build:"
+            cat /tmp/vercel-prebuilt.err || true
+            URL=$(vercel deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          fi
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Staged: $URL"
 
@@ -87,7 +99,8 @@ jobs:
           for i in 1 2 3 4 5; do
             code=$(curl -sS -o /tmp/body.txt -w "%{http_code}" "${HDR[@]}" "$URL/" || true)
             echo "Attempt $i → HTTP $code"
-            if [ "$code" = "200" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
+            # 302 = Vercel Authentication wall on preview URLs (deployment is up)
+            if [ "$code" = "200" ] || [ "$code" = "302" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
               exit 0
             fi
             sleep 10
@@ -116,7 +129,7 @@ jobs:
           for i in 1 2 3 4 5; do
             code=$(curl -sS -o /tmp/prod.txt -w "%{http_code}" "${HDR[@]}" "$PROD_URL/" || true)
             echo "Attempt $i → HTTP $code"
-            if [ "$code" = "200" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
+            if [ "$code" = "200" ] || [ "$code" = "302" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
               exit 0
             fi
             sleep 10

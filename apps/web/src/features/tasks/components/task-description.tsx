@@ -62,14 +62,51 @@ export const TaskDescription = ({ task }: TaskDescriptionProps) => {
           </Button>
         </div>
       ) : (
-        <div>
-          {task.description || (
-            <span className="text-muted-foreground">
-              No description set
-            </span>
-          )}
-        </div>
+        <DescriptionView text={task.description} />
       )}
     </div>
   );
 };
+
+function DescriptionView({ text }: { text: string }) {
+  const lines = text.split(/\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    return <span className="text-muted-foreground">No description set</span>;
+  }
+
+  return (
+    <div className="flex flex-col gap-y-3 text-sm leading-relaxed">
+      {lines.map((line, index) => {
+        const splitAt = line.indexOf(": ");
+        const labeled = splitAt > 0 && splitAt <= 24;
+        if (!labeled) {
+          return (
+            <p key={index} className="text-sm">
+              {line}
+            </p>
+          );
+        }
+        const label = line.slice(0, splitAt);
+        const value = line.slice(splitAt + 2);
+        const isLink = /^https?:\/\//.test(value);
+        return (
+          <div key={index} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3">
+            <span className="text-muted-foreground">{label}</span>
+            {isLink ? (
+              <a
+                href={value}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all text-blue-700 hover:underline"
+              >
+                {value}
+              </a>
+            ) : (
+              <span className="break-words font-medium">{value}</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
